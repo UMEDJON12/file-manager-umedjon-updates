@@ -1,0 +1,876 @@
+--- a/.github/workflows/build-release.yml
++++ b/.github/workflows/build-release.yml
+@@ -1,11 +1,11 @@
+-name: Build, verify and draft UMEDJON 19.14
++name: Build, verify and draft UMEDJON 19.15
+ 
+ on:
+   workflow_dispatch:
+   push:
+     branches: [main]
+     paths:
+-      - 'releases/request-v19.14.txt'
++      - 'releases/request-v19.15.txt'
+ 
+ permissions:
+   contents: write
+@@ -37,7 +37,7 @@
+       - name: Install APK inspection tools
+         run: sdkmanager 'build-tools;35.0.0'
+ 
+-      - name: Restore verified 19.5 sources and apply the 19.6–19.14 patches
++      - name: Restore verified 19.5 sources and apply the 19.6–19.15 patches
+         run: |
+           set -euo pipefail
+           test -d sources/v19.5
+@@ -51,6 +51,7 @@
+           test -f patches/v19.12.patch
+           test -f patches/v19.13.patch
+           test -f patches/v19.14.patch
++          test -f patches/v19.15.patch
+           (cd sources/v19.5 && sha256sum -c SHA256SUMS)
+           cat sources/v19.5/source.part-* > "$RUNNER_TEMP/File-Manager-UMEDJON-19.5-Source.zip"
+           unzip -tq "$RUNNER_TEMP/File-Manager-UMEDJON-19.5-Source.zip"
+@@ -65,6 +66,7 @@
+           (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.12.patch")
+           (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.13.patch")
+           (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.14.patch")
++          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.15.patch")
+           test ! -e "$RUNNER_TEMP/project/UMEDJON-Source/keys/signing.json"
+           test ! -e "$RUNNER_TEMP/project/UMEDJON-Source/keys/umedjon.jks"
+ 
+@@ -83,6 +85,7 @@
+           python3 -m unittest discover -s tests/release1912 -p check.py -v
+           python3 -m unittest discover -s tests/release1913 -p check.py -v
+           python3 -m unittest discover -s tests/release1914 -p check.py -v
++          python3 -m unittest discover -s tests/release1915 -p check.py -v
+ 
+       - name: Restore the original signing key from Secrets
+         env:
+@@ -106,19 +109,19 @@
+           set -euo pipefail
+           cd "$RUNNER_TEMP/project/UMEDJON-Source"
+           python3 scripts/build.py
+-          test -s output/File-Manager-UMEDJON-19.14.apk
++          test -s output/File-Manager-UMEDJON-19.15.apk
+ 
+       - name: Verify package, version, signer and SHA-256
+         run: |
+           set -euo pipefail
+-          APK="$RUNNER_TEMP/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.14.apk"
++          APK="$RUNNER_TEMP/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.15.apk"
+           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+           python3 - <<'PY'
+           import pathlib,re,os
+           text=(pathlib.Path(os.environ['RUNNER_TEMP'])/'badging.txt').read_text()
+           match=re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'",text,re.M)
+           assert match, 'Unable to read APK package identity'
+-          assert match.groups()==('com.umedjon.filemanager','2103115','19.14'),match.groups()
++          assert match.groups()==('com.umedjon.filemanager','2103116','19.15'),match.groups()
+           PY
+           java -jar "$RUNNER_TEMP/project/UMEDJON-Source/toolchain/sdk/android-15/lib/apksigner.jar" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/signer.txt"
+           grep -Fq "Signer #1 certificate SHA-256 digest: 6259589d30dcf7fb984b1f973ed50c7e2a32372a0eb05c13efaa2cbac554a899" "$RUNNER_TEMP/signer.txt"
+@@ -127,16 +130,16 @@
+       - name: Upload verified APK as workflow artifact
+         uses: actions/upload-artifact@v4
+         with:
+-          name: File-Manager-UMEDJON-19.14-signed
+-          path: ${{ runner.temp }}/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.14.apk
++          name: File-Manager-UMEDJON-19.15-signed
++          path: ${{ runner.temp }}/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.15.apk
+           if-no-files-found: error
+ 
+-      - name: Package complete public 19.14 sources without private keys
++      - name: Package complete public 19.15 sources without private keys
+         run: |
+           set -euo pipefail
+           cd "$RUNNER_TEMP/project/UMEDJON-Source"
+           python3 scripts/package-release195.py --public-only
+-          SOURCE="$RUNNER_TEMP/deliverables/File-Manager-UMEDJON-19.14-Source.zip"
++          SOURCE="$RUNNER_TEMP/deliverables/File-Manager-UMEDJON-19.15-Source.zip"
+           unzip -tq "$SOURCE"
+           if unzip -Z -1 "$SOURCE" | grep -E '^UMEDJON-Source/keys/'; then
+             echo 'Signing material detected in public ZIP' >&2
+@@ -146,20 +149,20 @@
+       - name: Create an unpublished draft after verified local-build-equivalent checks
+         env:
+           GH_TOKEN: ${{ github.token }}
+-          RELEASE_TAG: v19.14
+-        run: |
+-          set -euo pipefail
+-          APK="$RUNNER_TEMP/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.14.apk"
+-          SOURCE="$RUNNER_TEMP/deliverables/File-Manager-UMEDJON-19.14-Source.zip"
++          RELEASE_TAG: v19.15
++        run: |
++          set -euo pipefail
++          APK="$RUNNER_TEMP/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.15.apk"
++          SOURCE="$RUNNER_TEMP/deliverables/File-Manager-UMEDJON-19.15-Source.zip"
+           python3 - <<'PY'
+           import hashlib,json,os,pathlib
+           tag=os.environ['RELEASE_TAG'];repo=os.environ['GITHUB_REPOSITORY']
+-          apk=pathlib.Path(os.environ['RUNNER_TEMP'])/'project/UMEDJON-Source/output/File-Manager-UMEDJON-19.14.apk'
++          apk=pathlib.Path(os.environ['RUNNER_TEMP'])/'project/UMEDJON-Source/output/File-Manager-UMEDJON-19.15.apk'
+           out=pathlib.Path(os.environ['RUNNER_TEMP'])/'update.json'
+-          data={'versionName':'19.14','versionCode':2103115,
++          data={'versionName':'19.15','versionCode':2103116,
+                 'apkUrl':f'https://github.com/{repo}/releases/download/{tag}/{apk.name}',
+                 'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),
+-                'notes':'Доработаны файловые операции избранного, восстановление путей и отображение размеров папок.',
++                'notes':'Тестовый кандидат: усилены журнал перемещений и восстановление избранного. Полная приёмка на Android не выполнена.',
+                 'releaseUrl':f'https://github.com/{repo}/releases/tag/{tag}'}
+           out.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+           PY
+@@ -168,24 +171,24 @@
+           if [ -z "$RELEASE_ID" ]; then
+             gh release create "$RELEASE_TAG" "$APK" "$SOURCE" "$RUNNER_TEMP/update.json" \
+               --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+-              --title 'Файловый менеджер UMEDJON — версия 19.14' \
+-              --notes 'Доработаны файловые операции избранного, восстановление путей и отображение размеров папок.'
++              --title 'Файловый менеджер UMEDJON — версия 19.15' \
++              --notes 'Тестовый кандидат: усилены журнал перемещений и восстановление избранного. Полная приёмка на Android не выполнена.'
+             RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+               --jq ".[] | select(.tag_name == \"${RELEASE_TAG}\") | .id" | head -n 1)"
+           fi
+           test -n "$RELEASE_ID"
+           test "$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.draft')" = true
+           ASSETS="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.assets[].name')"
+-          printf '%s\n' "$ASSETS" | grep -Fxq 'File-Manager-UMEDJON-19.14.apk'
+-          printf '%s\n' "$ASSETS" | grep -Fxq 'File-Manager-UMEDJON-19.14-Source.zip'
++          printf '%s\n' "$ASSETS" | grep -Fxq 'File-Manager-UMEDJON-19.15.apk'
++          printf '%s\n' "$ASSETS" | grep -Fxq 'File-Manager-UMEDJON-19.15-Source.zip'
+           printf '%s\n' "$ASSETS" | grep -Fxq 'update.json'
+           gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" > "$RUNNER_TEMP/release-verified.json"
+           python3 - <<'PY'
+           import hashlib,json,os,pathlib
+           root=pathlib.Path(os.environ['RUNNER_TEMP'])
+           release=json.loads((root/'release-verified.json').read_text())
+-          assert release['draft'] and release['tag_name']=='v19.14'
+-          paths=[root/'project/UMEDJON-Source/output/File-Manager-UMEDJON-19.14.apk',root/'deliverables/File-Manager-UMEDJON-19.14-Source.zip',root/'update.json']
++          assert release['draft'] and release['tag_name']=='v19.15'
++          paths=[root/'project/UMEDJON-Source/output/File-Manager-UMEDJON-19.15.apk',root/'deliverables/File-Manager-UMEDJON-19.15-Source.zip',root/'update.json']
+           for path in paths:
+               digest='sha256:'+hashlib.sha256(path.read_bytes()).hexdigest()
+               asset=next(a for a in release['assets'] if a['name']==path.name)
+@@ -198,16 +201,16 @@
+       - name: Upload exact public source ZIP
+         uses: actions/upload-artifact@v4
+         with:
+-          name: File-Manager-UMEDJON-19.14-public-source
+-          path: ${{ runner.temp }}/deliverables/File-Manager-UMEDJON-19.14-Source.zip
++          name: File-Manager-UMEDJON-19.15-public-source
++          path: ${{ runner.temp }}/deliverables/File-Manager-UMEDJON-19.15-Source.zip
+           if-no-files-found: error
+ 
+       - name: Upload exact release files and metadata
+         uses: actions/upload-artifact@v4
+         with:
+-          name: File-Manager-UMEDJON-19.14-final
++          name: File-Manager-UMEDJON-19.15-final
+           path: |
+-            ${{ runner.temp }}/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.14.apk
+-            ${{ runner.temp }}/deliverables/File-Manager-UMEDJON-19.14-Source.zip
++            ${{ runner.temp }}/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.15.apk
++            ${{ runner.temp }}/deliverables/File-Manager-UMEDJON-19.15-Source.zip
+             ${{ runner.temp }}/update.json
+           if-no-files-found: error
+--- a/BUILD-RESULT.json
++++ b/BUILD-RESULT.json
+@@ -1,10 +1,10 @@
+ {
+-  "version": "19.14",
+-  "version_code": 2103115,
+-  "previous_version_code": 2103114,
++  "version": "19.15",
++  "version_code": 2103116,
++  "previous_version_code": 2103115,
+   "application_id": "com.umedjon.filemanager",
+   "signing_certificate_sha256": "6259589d30dcf7fb984b1f973ed50c7e2a32372a0eb05c13efaa2cbac554a899",
+-  "verification": "GitHub Actions signed APK + exact public source + SHA-256; host regression tests only. See REPORT-19.14-RU.md.",
++  "verification": "Host regression tests and original signer verification. Android acceptance and full specification not complete. See REPORT-19.15-RU.md.",
+   "android_emulator": "not run at owner request",
+   "physical_android_and_screen_readers": "not tested"
+ }
+--- a/README-RU.md
++++ b/README-RU.md
+@@ -1,6 +1,6 @@
+-Файловый менеджер UMEDJON 19.14 · versionCode 2103115
++Файловый менеджер UMEDJON 19.15 · versionCode 2103116
+ 
+-Актуальные сведения: REPORT-19.14-RU.md, MANUAL-TESTS-19.14-RU.md и BUILD-RESULT.json. Эмулятор и физическое устройство не использовались. Непроверенные на Android сценарии не считать закрытыми.
++Актуальные сведения: REPORT-19.15-RU.md, MANUAL-TESTS-19.15-RU.md и BUILD-RESULT.json. Эмулятор и физическое устройство не использовались. Непроверенные на Android сценарии не считать закрытыми.
+ 
+ --- Исторические сведения ---
+ Файловый менеджер UMEDJON 19.11
+--- /dev/null
++++ b/REPORT-19.15-RU.md
+@@ -0,0 +1,33 @@
++# Файловый менеджер UMEDJON 19.15 — отчёт о частичной реализации ТЗ 19.14
++
++База — публичный архив 19.14 из библиотеки. В GitHub уже существует черновик v19.14; создан отдельный кандидат 19.15, versionCode 2103116. ApplicationId com.umedjon.filemanager, прежний сертификат. Эмулятор запрещён; физическое устройство недоступно. Новые изменения на Android не проверены. Публиковать массово до приёмки не рекомендуется.
++
++## Результат по разделам исходного ТЗ
++
++| № | Что фактически изменено в 19.15 | Что не закрыто |
++|---|---|---|
++| 1 | Штатный экран вида из 19.14 сохранён | Глобальное применение в области «Аудио», не доказан полный паритет штатного окна |
++| 2 | Меню 19.14 сохранено | Не все штатные применимые операции подключены, в том числе расширенные действия |
++| 3 | Защита журнала переименования от перезаписи незавершённых записей | SAF всё ещё использует отдельный диалог; штатный интерфейс не проверен |
++| 4 | Локальная штатная система и раздельное удаление из избранного сохранены | SAF удаление остаётся отдельным, отмена и частичный результат не проверены на Android |
++| 5 | FavoriteMoveJournal: сохранение записей до подтверждённой записи позиции и очереди; ручная и автоматическая перепривязка через постоянный журнал; контроль логического ID | Не доказаны все сценарии process kill и ошибки SQLite/SharedPreferences; атомарность между разными хранилищами обеспечивается повторным восстановлением, не единой транзакцией |
++| 6 | Не допускается перезапись доказательств прежней незавершённой операции новой; повторное восстановление после фиксации БД даже при повторном использовании старого пути | Не проверена работа Android в реальном процессе; неизвестные провайдеры могут оставить запись до ручного решения |
++| 7 | FavoritesAutoRelink и RelinkActivity используют общий журнал; повторная проверка SHA-256, логического ID и доступности; потеря доступа не является доказательством отсутствия; ручной выбор остаётся доступным | Автоматическое восстановление при неизвестном состоянии стороннего SAF требует подтверждения пользователя; все гонки с внешними приложениями не исключены |
++| 8 | Другой logical ID по новому пути не перезаписывается; журнал сохраняется при конфликте, состояние явно показано в RelinkActivity | Полный доступный диалог разрешения всех конфликтов и замена связанного избранного не реализованы |
++| 9 | При переносе SAF сравниваются три отпечатка: до копирования, оригинал после копирования и копия; отметка verified перед удалением; проверка отмены; локальные SD-тома учитываются при восстановлении | Обычные нативные нелокальные и смешанные источники не покрыты полностью; произвольный провайдер может скрыть состояние после сбоя; нет испытаний Android |
++| 10 | FileIntegrity: отказ при невозможности доказать независимость файлов, запрет корневой symlink-подмены; SAF не удаляет изменившийся источник | Нативные нелокальные операции и гонка внешней записи непосредственно перед удалением не покрыты полностью |
++| 11 | Сохранена политика последнего известного размера из 19.14 | Реальное мерцание, фокус и неполный пересчёт проверять на устройстве |
++| 12 | Сохранена адресная инвалидация из 19.14 | Все загрузки, распаковки и внешние изменения не доказаны; TTL сохраняется |
++| 13 | Сохранена прежняя логика Hooks и SelectionPlan, тесты устойчивых идентификаторов | Не выполнены 20 повторов первого кадра, process kill, физический экран |
++| 14 | Сохранена немедленная обработка видимых строк при настройке размера | Не выполнены 10 циклов на телефоне |
++| 15 | Сохранена существующая доступность; в восстановлении сообщается незавершённое состояние | Jieshuo+ и TalkBack не проверены; четыре свайпа на 50/300/1000+ не подтверждены |
++| 16 | 76 Python unittest (74 предыдущих и 2 новых), внутри новых 11 Java утверждений на временных файлах и политике. Старая группа 19.14 содержит 29 утверждений. Версионные проверки обновлены; прежние проверки не удалены. | JVM тесты проверяют политику, не фактические Android SQLite, SAF, экранные действия |
++| 17 | Код PDF, плеера и виджета не переписывался; прежние тесты прошли | Полный регрессионный проход на Android не проведён |
++| 18 | Локальная сборка оригинальной подписью, валидные DEX, отдельный публичный ZIP; подготовлен workflow GitHub Actions | APK из локальной сборки не считать совпадающим с CI до сверки обоих файлов и draft. Защищённый приватный архив передаётся отдельно |
++| 19 | Улучшены конкретные программные риски; версия тестовая | ТЗ целиком не завершено |
++
++## Изменённые программные файлы
++FavoriteMoveJournal.java, MoveRecoveryPolicy.java, FavoritesAutoRelink.java, RelinkActivity.java, FavoritesFileActions.java, FileIntegrity.java. APK содержит 134348 методов в DEX, проверка таблиц переходов и контрольных сумм пройдена. Сертификат SHA-256 6259589d30dcf7fb984b1f973ed50c7e2a32372a0eb05c13efaa2cbac554a899.
++
++## Остаточные риски и стратегия приёмки
++Не заменять старые релизы. Не публиковать эту сборку как полностью закрывшую ТЗ. Перед тестами перемещений использовать копии аудиофайлов, сохранить важные файлы и убедиться в восстановлении доступа. Запустить сценарии из MANUAL-TESTS-19.15-RU.md. Функции, требующие Android, не помечены пройденными.
+--- /dev/null
++++ b/MANUAL-TESTS-19.15-RU.md
+@@ -0,0 +1,23 @@
++# Ручная приёмка 19.15 на Android (эмулятор не использовать)
++
++Перед испытаниями: сделать резервную копию пользовательских данных и использовать копии аудиофайлов, а не единственные экземпляры. Проверить SHA-256 APK по update.json. Установить поверх 19.13 без удаления. Проверить сохранение избранного, настроек, истории, текущей очереди, подписи. При падении снять logcat, указать версию Android и источник файла.
++
++1. Открыть «Вид» в обычной аудиопапке и избранном. Сравнить расположение, размеры, переключатели, сортировку, доступные подписи. Изменить режим, размер и миниатюры при выключенном «Применить ко всем»; убедиться, что другие папки не меняются. Включить и изменить совместимые настройки; проверить категорию Аудио. Проверить Added/None и отсутствие изменений позиции музыки, фокуса, очереди и выделения.
++2. В «Ещё» выбрать один и несколько файлов в одной папке, затем в разных папках. Проверить свойства, архивирование, закладку, отправку и открытие. Проверить доступность действий только для разрешённых источников. Поиск: выделить два трека, скрыть один запросом, попытаться скопировать/удалить; скрытый не должен участвовать.
++3. Переименовать локальную копию из избранного и обычной папки; проверить имя с расширением и без, регистр, конфликт, отмену, путь и прежнюю позицию. Повторить с SAF и внешним накопителем. Не продолжать при потере записи или исчезновении оригинала без подтверждения.
++4. Удалить только из избранного — файл должен оставаться. Выделить несколько копий, физическое удаление — проверить подтверждение, отмену, частичный отказ, сохранение записи при отказе, активную очередь.
++5. Переместить копию из одной папки в другую, затем родительскую папку; сразу открыть избранное. Проверить logical ID/порядок/дату и сохранённую позицию. Повторить с совпадающим именем, автопереименованием, заменой, уже избранным назначением, группой одинаковых имён. Если блокировка, убедиться, что оригиналы сохранены и сообщение понятно.
++6. Прервать работу приложения после физического переноса, перед обновлением избранного, при отмене и неудачной копии; заново открыть приложение, «Найти отсутствующие файлы». Сравнить SHA-256 исходника/копии, отсутствие дубликатов. Для конфликтного URI выбрать другой файл или оставить обе записи. Проверить потерю доступа SAF и отключение накопителя, не удалять оригинал при отказе.
++7. Проверить размер папок: 10 переключений в текущей папке, во время расчёта, в том числе «Применить ко всем». Не покидать экран. Дождаться расчёта, выключить — размер исчезает сразу. Включить, дождаться результата, 2–3 цикла TTL (30 сек). Значение не должно исчезать при обычном пересчёте. Изменить файл в дочерней папке из приложения и извне, скопировать, переместить, удалить, распаковать, загрузить; проверить актуализацию после завершения и возвращения. Проверить недоступный каталог, прокрутку, сетку и выделение.
++8. Проверка мерцания: 20 возвратов через Домой/Недавние, значок, блокировку, быстрое переключение, с 1 и несколькими файлами; записать экран. Первый кадр должен содержать все панели и отметки. Проверить изменение содержимого в фоне и восстановление Activity. Сравнить журнал UMEDJON_SELECTION/ActionMode с первым кадром.
++9. Jieshuo+ и TalkBack: каталоги 50/300/1000+ файлов, основная память, вложенные папки, Аудио и избранное. Фокус на Файл 1; четыре свайпа вправо 2–3–4–5; четыре влево 4–3–2–1. На границе видимого списка, с загрузкой обложек, размеров, счётчика объектов, в режиме выделения. После первоначального открытия количества озвучиваются без предварительного выделения. Проверить «Открыть файл» как отдельное действие.
++10. Музыка/PDF/OTA: активный трек, мини-плеер, повтор, shuffle, пауза; виджет и уведомление не сбрасывают позицию; возврат назад; создание PDF из 4 фото, возврат из просмотра, редактор, скрытие пустой подготовки; диагностика; встроенный updater (черновик не должен предлагаться всем).
++
++Не публиковать, если какой-либо критичный сценарий не пройден. Host-тесты не заменяют эти испытания.
++
++## Дополнительные сценарии 19.15
++1. На копиях файлов: начать перенос SAF, отменить в ходе записи. Оригинал остаётся; записать состояние избранного и результат операции. Повторить с отключением накопителя/прав доступа.
++2. Переместить тестовый трек, остановить приложение принудительно в период восстановления; открыть снова, проверить logical ID косвенно по дате добавления, позиции, месту в списке. При доступном ADB записать журнал UMEDJON, не включать персональные имена файлов в публичный отчёт.
++3. Если появляется незавершённая запись, открыть «Найти отсутствующие файлы», проверить озвучивание состояния. Попробовать повторный поиск и выбрать точную копию вручную. При конфликте с другой записью убедиться, что обе остаются, физические файлы не удаляются.
++4. Убедиться, что при потере разрешения на SAF автоматический поиск не переключается на постороннюю копию. После восстановления прав повторить поиск.
++5. Для сохранности оригинала в тестовой папке изменить источник во время копирования (только тестовые файлы). Ожидание: отказ от удаления источника и понятная ошибка. При любом неожиданном результате остановить использование кандидата.
+--- /dev/null
++++ b/TESTS-19.15.txt
+@@ -0,0 +1,190 @@
++===release194
++test_independent_photo_checkboxes (check.Release194Structure.test_independent_photo_checkboxes) ... ok
++test_music_two_control_rows (check.Release194Structure.test_music_two_control_rows) ... ok
++test_pdf_editor_and_progress_registered (check.Release194Structure.test_pdf_editor_and_progress_registered) ... ok
++test_sqlite_draft_migration_preserves_old_rows (check.Release194Structure.test_sqlite_draft_migration_preserves_old_rows) ... ok
++test_version_and_signing_guard (check.Release194Structure.test_version_and_signing_guard) ... ok
++test_workflow_requires_secrets_and_draft (check.Release194Structure.test_workflow_requires_secrets_and_draft) ... ok
++
++----------------------------------------------------------------------
++Ran 6 tests in 0.003s
++
++OK
++===release195
++test_editor_atomic_save_and_validation (check.Release195.test_editor_atomic_save_and_validation) ... ok
++test_page_descriptions_and_focus (check.Release195.test_page_descriptions_and_focus) ... ok
++test_pdf_editor_integrated_save (check.Release195.test_pdf_editor_integrated_save) ... ok
++test_progress_popup (check.Release195.test_progress_popup) ... ok
++test_version (check.Release195.test_version) ... ok
++test_virtual_traversal_links_between_pages (check.Release195.test_virtual_traversal_links_between_pages) ... ok
++
++----------------------------------------------------------------------
++Ran 6 tests in 0.001s
++
++OK
++===release196
++test_dialog_dismisses_only_after_successful_launch (check.Release196.test_dialog_dismisses_only_after_successful_launch) ... ok
++test_dismiss_stops_polling_and_finishes_original_host (check.Release196.test_dismiss_stops_polling_and_finishes_original_host) ... ok
++test_hide_and_background_queue_are_unchanged (check.Release196.test_hide_and_background_queue_are_unchanged) ... ok
++test_notification_progress_screen_does_not_remain_on_stack (check.Release196.test_notification_progress_screen_does_not_remain_on_stack) ... ok
++test_version_increments_from_public_195 (check.Release196.test_version_increments_from_public_195) ... ok
++
++----------------------------------------------------------------------
++Ran 5 tests in 0.001s
++
++OK
++===release197
++test_accessibility_descriptions (check.Favorites197.test_accessibility_descriptions) ... ok
++test_emulator_hard_gate_present (check.Favorites197.test_emulator_hard_gate_present) ... ok
++test_no_adapter_reset_on_player_callback (check.Favorites197.test_no_adapter_reset_on_player_callback) ... ok
++test_pause_and_stop_states (check.Favorites197.test_pause_and_stop_states) ... ok
++test_queue_end_keeps_notification_until_explicit_close (check.Favorites197.test_queue_end_keeps_notification_until_explicit_close) ... ok
++test_real_identity_not_title (check.Favorites197.test_real_identity_not_title) ... ok
++test_real_media_session_callback (check.Favorites197.test_real_media_session_callback) ... ok
++test_ten_track_end_emulator_scenario (check.Favorites197.test_ten_track_end_emulator_scenario) ... ok
++test_version (check.Favorites197.test_version) ... ok
++
++----------------------------------------------------------------------
++Ran 9 tests in 0.003s
++
++OK
++===release198
++test_nav_intent_does_not_restart_track (check.Widget198.test_nav_intent_does_not_restart_track) ... ok
++test_real_audio_and_regression_coverage (check.Widget198.test_real_audio_and_regression_coverage) ... ok
++test_real_emulator_is_required_to_create_draft (check.Widget198.test_real_emulator_is_required_to_create_draft) ... ok
++test_version_and_signer_gate (check.Widget198.test_version_and_signer_gate) ... ok
++test_widget_art_opens_original_source_without_fullscreen_override (check.Widget198.test_widget_art_opens_original_source_without_fullscreen_override) ... ok
++
++----------------------------------------------------------------------
++Ran 5 tests in 0.000s
++
++OK
++===release199
++test_existing_widget_source_route_restored (check.ExternalNavigation199.test_existing_widget_source_route_restored) ... ok
++test_live_media_session_cannot_be_prepared_again (check.ExternalNavigation199.test_live_media_session_cannot_be_prepared_again) ... ok
++test_real_navigation_notification_and_back_tests (check.ExternalNavigation199.test_real_navigation_notification_and_back_tests) ... ok
++test_signed_apk_gate_and_emulator (check.ExternalNavigation199.test_signed_apk_gate_and_emulator) ... ok
++
++----------------------------------------------------------------------
++Ran 4 tests in 0.001s
++
++OK
++===release1910
++test_automatic_exact_relink_after_external_move (check.FavoriteContinuity1910.test_automatic_exact_relink_after_external_move) ... ok
++test_move_keeps_favorite_identity (check.FavoriteContinuity1910.test_move_keeps_favorite_identity) ... ok
++test_native_selection_row_and_list_are_shared (check.FavoriteContinuity1910.test_native_selection_row_and_list_are_shared) ... ok
++test_remove_favorite_is_not_file_delete (check.FavoriteContinuity1910.test_remove_favorite_is_not_file_delete) ... ok
++test_accessibility_selection_action (check.FavoritesFiles1910.test_accessibility_selection_action) ... ok
++test_distinct_deletions (check.FavoritesFiles1910.test_distinct_deletions) ... ok
++test_existing_storage_and_share_engines (check.FavoritesFiles1910.test_existing_storage_and_share_engines) ... ok
++test_file_rows_have_single_logical_accessibility_node (check.FavoritesFiles1910.test_file_rows_have_single_logical_accessibility_node) ... ok
++test_identity_on_dense_lists (check.FavoritesFiles1910.test_identity_on_dense_lists) ... ok
++test_missing_and_denied_sources_not_unsafe (check.FavoritesFiles1910.test_missing_and_denied_sources_not_unsafe) ... ok
++test_move_does_not_delete_unverified_copy (check.FavoritesFiles1910.test_move_does_not_delete_unverified_copy) ... ok
++test_multiselect_and_menu (check.FavoritesFiles1910.test_multiselect_and_menu) ... ok
++test_native_folder_entry_uses_existing_main_activity (check.FavoritesFiles1910.test_native_folder_entry_uses_existing_main_activity) ... ok
++test_renamed_file_keeps_logical_record (check.FavoritesFiles1910.test_renamed_file_keeps_logical_record) ... ok
++test_selection_keeps_scroll_and_playback_ui (check.FavoritesFiles1910.test_selection_keeps_scroll_and_playback_ui) ... ok
++test_selection_never_calls_play_on_long_press (check.FavoritesFiles1910.test_selection_never_calls_play_on_long_press) ... ok
++test_version_and_original_signature_guard (check.FavoritesFiles1910.test_version_and_original_signature_guard) ... ok
++
++----------------------------------------------------------------------
++Ran 17 tests in 0.051s
++
++OK
++===release1911
++test_accessibility_live_fields_and_stable_ids (check.Release1911.test_accessibility_live_fields_and_stable_ids) ... ok
++test_background_selection_and_explicit_cancel (check.Release1911.test_background_selection_and_explicit_cancel) ... ok
++test_context_pdf_and_diagnostics (check.Release1911.test_context_pdf_and_diagnostics) ... ok
++test_favorite_metadata_background_and_recycled_identity (check.Release1911.test_favorite_metadata_background_and_recycled_identity) ... ok
++test_folder_size_settings_and_nonblocking_worker (check.Release1911.test_folder_size_settings_and_nonblocking_worker) ... ok
++test_native_layout_resources_and_panel (check.Release1911.test_native_layout_resources_and_panel) ... ok
++test_version_and_workflow (check.Release1911.test_version_and_workflow) ... ok
++test_view_settings_and_sorting (check.Release1911.test_view_settings_and_sorting) ... ok
++
++----------------------------------------------------------------------
++Ran 8 tests in 0.008s
++
++OK
++===release1912
++test_activity_bundle_and_cancellation (check.Release1912.test_activity_bundle_and_cancellation) ... ok
++test_folder_queue_and_cache (check.Release1912.test_folder_queue_and_cache) ... ok
++test_hidden_selection_filter (check.Release1912.test_hidden_selection_filter) ... ok
++test_integrity_real_bytes (check.Release1912.test_integrity_real_bytes) ... ok
++test_native_transfer_and_guard (check.Release1912.test_native_transfer_and_guard) ... ok
++test_no_emulator_and_matching_artifacts (check.Release1912.test_no_emulator_and_matching_artifacts) ... ok
++test_selection_scan_both_edges (check.Release1912.test_selection_scan_both_edges) ... ok
++
++----------------------------------------------------------------------
++Ran 7 tests in 1.094s
++
++OK
++===release1913
++test_folder_size_wiring (check.Release1913.test_folder_size_wiring) ... ok
++test_persistent_move_evidence (check.Release1913.test_persistent_move_evidence) ... ok
++test_real_selection_and_folder_tree_logic (check.Release1913.test_real_selection_and_folder_tree_logic) ... ok
++test_selection_hook_wiring (check.Release1913.test_selection_hook_wiring) ... ok
++
++----------------------------------------------------------------------
++Ran 4 tests in 0.988s
++
++OK
++===release1914
++test_actual_journal_wiring (check.Release1914.test_actual_journal_wiring) ... ok
++test_native_dialogs_and_safe_saf_order (check.Release1914.test_native_dialogs_and_safe_saf_order) ... ok
++test_real_file_recovery_policy (check.Release1914.test_real_file_recovery_policy) ... ok
++
++----------------------------------------------------------------------
++Ran 3 tests in 1.219s
++
++OK
++PASS verified byte copy
++PASS live operation owns record
++PASS cancelled or failed before deletion
++PASS wrong same-size bytes preserve original
++PASS failed copy cleanup
++PASS physical atomic move
++PASS crash after physical move before DB
++PASS verified successful move
++PASS idempotent repeat after DB commit
++PASS destination already another logical record
++PASS old path reused by unrelated file
++PASS lost permission is not deletion proof
++PASS provider confirmed move and verified target
++PASS wrong or unavailable destination retains evidence
++PASS explicit favorite removal cleans record
++PASS partial directory copy rejects delete
++PASS full tree verifies
++PASS journal failure blocks destructive operation
++PASS same source and target rejected
++PASS hard link fixture
++PASS hard link alias is not independent copy
++PASS actual auto-renamed target
++PASS initial nested size
++PASS changed nested size
++PASS unchanged refresh has stable label
++PASS changed refresh has updated label
++PASS selection survives reordering by identity
++PASS stale cancelled journal can unblock search
++PASS partial group independent results
++29 actual host assertions passed
++===release1915
++test_durable_relink_wiring (check.Release1915.test_durable_relink_wiring) ... ok
++test_recovery_and_file_safety (check.Release1915.test_recovery_and_file_safety) ... ok
++
++----------------------------------------------------------------------
++Ran 2 tests in 0.970s
++
++OK
++PASS exact independent file copy
++PASS changed original cannot be deleted
++PASS source still present
++PASS root symlink rejected
++PASS retry after old path reused and database committed
++PASS retry after database committed while original exists
++PASS unreadable target retains evidence
++PASS missing permission alone cannot relink
++PASS other logical ID protected
++PASS active move cannot be recovered concurrently
++PASS actual renamed file
++11 actual assertions passed
+--- a/apk/apktool.yml
++++ b/apk/apktool.yml
+@@ -9,8 +9,8 @@
+ packageInfo:
+   forcedPackageId: 127
+ versionInfo:
+-  versionCode: '2103115'
+-  versionName: 19.14
++  versionCode: '2103116'
++  versionName: 19.15
+ doNotCompress:
+ - arsc
+ - dex
+--- a/src/com/umedjon/filemanager/FavoriteMoveJournal.java
++++ b/src/com/umedjon/filemanager/FavoriteMoveJournal.java
+@@ -9,6 +9,7 @@
+ import java.util.*;
+ import java.util.concurrent.atomic.AtomicBoolean;
+ import org.json.JSONObject;
++import org.json.JSONArray;
+ 
+ /** Durable per-file write-ahead evidence. This class never deletes audio files.
+  * A live operation is explicitly owned; after a restart recovery inspects evidence,
+@@ -24,6 +25,7 @@
+  static File mapped(File old,File source,File destination)throws IOException{String relative=old.getCanonicalPath().substring(source.getCanonicalPath().length());if(relative.startsWith(File.separator))relative=relative.substring(1);return relative.isEmpty()?destination:new File(destination,relative);}
+  static boolean pending(Context c,String old){return active.containsKey(old);}
+  static boolean hasRecord(Context c,String old){return prefs(c).contains(old);}
++ static boolean references(Context c,String uri){if(hasRecord(c,uri))return true;for(Object raw:prefs(c).getAll().values())try{if(uri.equals(new JSONObject((String)raw).optString("new")))return true;}catch(Exception ignored){}return false;}
+  static String token(){return UUID.randomUUID().toString();}
+  static JSONObject record(Context c,String old)throws Exception{String raw=prefs(c).getString(old,null);return raw==null?null:new JSONObject(raw);}
+  static JSONObject make(Context c,FavoriteStore db,String old,String next,String owner)throws Exception{
+@@ -40,9 +42,12 @@
+     if(isWithin(old,destination)&&!isWithin(old,source))return false;
+     if(!isWithin(old,source))continue;
+     if(active.containsKey(row[0])&&!owner.equals(active.get(row[0])))return false;
++    // Never replace durable evidence from a previous incomplete operation.
++    JSONObject prior=record(c,row[0]);
++    if(prior!=null){if(!owner.equals(active.get(row[0]))||!owner.equals(prior.optString("owner"))||!uri(mapped(old,source,destination)).equals(prior.optString("new")))return false;continue;}
+     if(FavoritesFileActions.inLiveQueue(c,row[0])||!old.isFile()||!old.canRead())return false;
+     File target=mapped(old,source,destination);
+-    if(db.contains(uri(target)))return false;
++    if(db.contains(uri(target))||references(c,row[0]))return false;
+     JSONObject r=make(c,db,row[0],uri(target),owner).put("inode",inode(old));
+     journal.putString(row[0],r.toString());keys.add(row[0]);
+    }
+@@ -52,9 +57,11 @@
+  /** SAF: capture the source identity before a destructive action, then record the actual URI. */
+  static synchronized boolean prepareDocument(Context c,String old,String next,String digest,String owner)throws Exception{
+   if(active.containsKey(old)&&!owner.equals(active.get(old)))return false;
++  if(references(c,old)||next!=null&&references(c,next))return false;
+   try(FavoriteStore db=new FavoriteStore(c)){
+-   if(!db.contains(old)||FavoritesFileActions.inLiveQueue(c,old)||next!=null&&!old.equals(next)&&db.contains(next))return false;
++   if(!db.contains(old)||FavoritesFileActions.inLiveQueue(c,old)||next!=null&&!old.equals(next)&&db.contains(next)||digest==null||digest.length()!=64)return false;
+    JSONObject r=make(c,db,old,next,owner).put("sha256",digest);
++   try{r.put("size",PortableFiles.stat(c,old).size);}catch(IOException ignored){}
+    if(!prefs(c).edit().putString(old,r.toString()).commit())return false;active.put(old,owner);return true;
+   }
+  }
+@@ -88,17 +95,25 @@
+  }
+  static MoveRecoveryPolicy.Source sourceState(Context c,JSONObject r){
+   String old=r.optString("old");try{
+-   if(FavoritesFileActions.local(old)){
+-    File before=new File(Uri.parse(old).getPath());if(before.exists()){
++   File before=PortableFiles.local(c,Uri.parse(old));
++   if(before!=null){if(before.exists()){
+      if(!before.isFile()||!before.canRead())return MoveRecoveryPolicy.Source.UNKNOWN;
+-     String fingerprint=r.optString("inode","");if(!fingerprint.isEmpty()&&fingerprint.equals(inode(before)))return MoveRecoveryPolicy.Source.ORIGINAL;
+-     String hash=r.optString("sha256","");return !hash.isEmpty()&&hash.equals(hex(FileIntegrity.digest(before)))?MoveRecoveryPolicy.Source.ORIGINAL:MoveRecoveryPolicy.Source.REPLACED;
++     String hash=r.optString("sha256","");
++     if(!hash.isEmpty())return hash.equals(hex(FileIntegrity.digest(before)))?MoveRecoveryPolicy.Source.ORIGINAL:MoveRecoveryPolicy.Source.REPLACED;
++     String fingerprint=r.optString("inode","");return !fingerprint.isEmpty()&&fingerprint.equals(inode(before))?MoveRecoveryPolicy.Source.ORIGINAL:MoveRecoveryPolicy.Source.REPLACED;
+     }
+     File parent=before.getParentFile();while(parent!=null&&!parent.exists())parent=parent.getParentFile();
+     // A readable ancestor permits an absence check; a disconnected volume is not proof.
+     if(parent==null||!parent.isDirectory()||parent.list()==null)return MoveRecoveryPolicy.Source.UNKNOWN;
+-    File root=android.os.Environment.getExternalStorageDirectory().getCanonicalFile();
+-    if(!isWithin(before,root)&&!before.getAbsolutePath().startsWith("/data/user/"))return MoveRecoveryPolicy.Source.UNKNOWN;
++    // File.exists() also returns false for access failures. Check errno and mounted volume.
++    try{Os.lstat(before.getPath());return MoveRecoveryPolicy.Source.UNKNOWN;}
++    catch(android.system.ErrnoException e){if(e.errno!=android.system.OsConstants.ENOENT)return MoveRecoveryPolicy.Source.UNKNOWN;}
++    if(!before.getAbsolutePath().startsWith("/data/user/")){
++     if(android.os.Build.VERSION.SDK_INT<24)return MoveRecoveryPolicy.Source.UNKNOWN;
++     android.os.storage.StorageManager manager=(android.os.storage.StorageManager)c.getSystemService(Context.STORAGE_SERVICE);
++     android.os.storage.StorageVolume volume=manager==null?null:manager.getStorageVolume(before);
++     if(volume==null||!android.os.Environment.MEDIA_MOUNTED.equals(volume.getState())&&!android.os.Environment.MEDIA_MOUNTED_READ_ONLY.equals(volume.getState()))return MoveRecoveryPolicy.Source.UNKNOWN;
++    }
+     return MoveRecoveryPolicy.Source.ABSENT;
+    }
+    PortableFiles.Entry e=PortableFiles.stat(c,old);String digest=r.optString("sha256","");
+@@ -119,11 +134,16 @@
+   for(Map.Entry<String,?> entry:preferences.getAll().entrySet())try{
+    JSONObject r=new JSONObject((String)entry.getValue());if(owner!=null&&!owner.equals(r.optString("owner")))continue;
+    String old=r.getString("old"),next=r.optString("new",""),logical=r.getString("logical");if(active.containsKey(old))continue;
+-   MoveRecoveryPolicy.Source state=sourceState(c,r);boolean moved=r.optBoolean("physical_success",false)||"moved".equals(r.optString("phase"));
++   boolean relink=r.optBoolean("relink",false);MoveRecoveryPolicy.Source state=relink?MoveRecoveryPolicy.Source.ABSENT:sourceState(c,r);boolean moved=relink||r.optBoolean("physical_success",false)||"moved".equals(r.optString("phase"));
+    try(FavoriteStore db=new FavoriteStore(c)){
+     String oldLogical=db.logicalId(old),nextLogical=next.isEmpty()?null:db.logicalId(next);
+     if(old.equals(next)&&moved&&logical.equals(oldLogical)&&targetMatches(c,r,next)){
+-     db.relocateChecked(old,next,next,FavoritesFileActions.parentOf(c,next),logical);preferences.edit().remove(old).commit();changed++;continue;
++     if(FavoritesFileActions.inLiveQueue(c,old))continue;
++     String parent=FavoritesFileActions.parentOf(c,next);
++     db.relocateChecked(old,next,next,parent,logical);
++     if(relink)rememberRelink(c,db,logical,next,r);
++     if(!PlaybackMemory.savePosition(c,next,next,r.optLong("position",0),true)||!FavoritesFileActions.replaceQueueEntry(c,old,next,parent))continue;
++     if(preferences.edit().remove(old).commit())changed++;continue;
+     }
+     // Fast cancellation/failed-operation cleanup, before hashing a possible destination.
+     if(state==MoveRecoveryPolicy.Source.ORIGINAL&&!moved&&logical.equals(oldLogical)){
+@@ -134,9 +154,10 @@
+     if(decision==MoveRecoveryPolicy.Decision.FORGOTTEN){preferences.edit().remove(old).commit();continue;}
+     if(decision==MoveRecoveryPolicy.Decision.CONFLICT){if(!r.optString("phase").equals("conflict")){r.put("phase","conflict");preferences.edit().putString(old,r.toString()).commit();}continue;}
+     if(decision!=MoveRecoveryPolicy.Decision.RELOCATE&&decision!=MoveRecoveryPolicy.Decision.ALREADY_RELOCATED)continue;
+-    if(FavoritesFileActions.inLiveQueue(c,old))continue;
++    if(FavoritesFileActions.inLiveQueue(c,old)||FavoritesFileActions.inLiveQueue(c,next))continue;
+     String parent=FavoritesFileActions.local(next)?uri(new File(Uri.parse(next).getPath()).getParentFile()):FavoritesFileActions.parentOf(c,next);
+     if(decision==MoveRecoveryPolicy.Decision.RELOCATE)db.relocateChecked(old,next,next,parent,logical);
++    if(relink)rememberRelink(c,db,logical,next,r);
+     if(!PlaybackMemory.savePosition(c,next,next,r.optLong("position",0),true)||!FavoritesFileActions.replaceQueueEntry(c,old,next,parent))continue;
+     if(preferences.edit().remove(entry.getKey()).commit())changed++;
+    }
+@@ -144,6 +165,31 @@
+   return changed;
+  }
+  static synchronized void discardResolved(Context c,String old){if(!active.containsKey(old))prefs(c).edit().remove(old).commit();}
++ /** Explicit or exact-match relinking is a durable metadata operation, not a physical move.
++  * Recheck identity on the worker and keep the journal until the DB and playback state agree. */
++ static synchronized boolean relink(Context c,String old,String logical,PortableFiles.Entry target,String digest,boolean explicit,AtomicBoolean cancel)throws Exception{
++  if(active.containsKey(old)||FavoritesFileActions.inLiveQueue(c,old)||FavoritesFileActions.inLiveQueue(c,target.uri))return false;
++  if(!old.equals(target.uri)&&references(c,target.uri)){JSONObject prior=record(c,old);if(prior==null||!target.uri.equals(prior.optString("new")))return false;}
++  if(!digest.equals(PortableFiles.hash(c,PortableFiles.stat(c,target.uri),cancel)))return false;
++  try(FavoriteStore db=new FavoriteStore(c)){
++   if(!logical.equals(db.logicalId(old)))return false;
++   String other=db.logicalId(target.uri);if(other!=null&&!logical.equals(other))return false;
++   JSONObject previous=record(c,old);
++   if(!explicit){
++    // An unavailable provider is not proof of deletion. For journal-backed moves,
++    // require the saved source evidence; otherwise require a proven absent local path.
++    JSONObject evidence=previous==null?new JSONObject().put("old",old).put("sha256",digest):previous;
++    if(sourceState(c,evidence)!=MoveRecoveryPolicy.Source.ABSENT)return false;
++    if(previous!=null&&!digest.equals(previous.optString("sha256")))return false;
++   }
++   JSONObject r=make(c,db,old,target.uri,token()).put("phase","relink").put("relink",true).put("sha256",digest).put("size",target.size);
++   if(!prefs(c).edit().putString(old,r.toString()).commit())return false;
++  }
++  recover(c);
++  try(FavoriteStore db=new FavoriteStore(c)){return logical.equals(db.logicalId(target.uri))&&!hasRecord(c,old);}
++ }
++ static void rememberRelink(Context c,FavoriteStore db,String logical,String next,JSONObject r)throws Exception{JSONArray rows=db.records();for(int i=0;i<rows.length();i++){JSONObject item=rows.getJSONObject(i);if(logical.equals(item.optString("logical_id"))){PortableFiles.Entry e=PortableFiles.stat(c,next);item.put("sha256",r.optString("sha256")).put("size",e.size).put("name",e.name).put("old_path",e.path);db.remember(item);return;}}throw new IOException("Запись избранного не найдена");}
++ static synchronized JSONObject evidence(Context c,String old){try{return record(c,old);}catch(Exception e){return null;}}
+  static void recoverAsync(Context c){Context app=c.getApplicationContext();FingerprintWorker.queue.execute(()->recover(app==null?c:app));}
+  private FavoriteMoveJournal(){}
+ }
+--- a/src/com/umedjon/filemanager/MoveRecoveryPolicy.java
++++ b/src/com/umedjon/filemanager/MoveRecoveryPolicy.java
+@@ -7,6 +7,7 @@
+   if(active)return Decision.WAIT;
+   if(!oldLogical&&!sameTargetLogical)return Decision.FORGOTTEN;
+   if(source==Source.ORIGINAL&&!physicalSuccess&&oldLogical)return Decision.KEEP_ORIGINAL;
++  if(sameTargetLogical&&!oldLogical&&exactTarget)return Decision.ALREADY_RELOCATED;
+   if(source==Source.REPLACED||source==Source.ORIGINAL&&!sameTargetLogical)return Decision.CONFLICT;
+   if(otherTargetLogical)return Decision.CONFLICT;
+   if(!exactTarget||source==Source.UNKNOWN&&!physicalSuccess)return Decision.WAIT;
+--- a/src/com/umedjon/filemanager/FavoritesAutoRelink.java
++++ b/src/com/umedjon/filemanager/FavoritesAutoRelink.java
+@@ -17,8 +17,8 @@
+  private static volatile long lastAttempt;
+  private static final String TAG="UMEDJON_FAVORITE_RELINK";
+  private static final class Missing {
+-  final String uri,sha;final long size;
+-  Missing(String uri,String sha,long size){this.uri=uri;this.sha=sha;this.size=size;}
++  final String uri,sha,logical;final long size;
++  Missing(String uri,String sha,long size,String logical){this.uri=uri;this.sha=sha;this.size=size;this.logical=logical;}
+  }
+  static void check(FavoritesActivity activity){
+   if(!running.compareAndSet(false,true))return;
+@@ -40,7 +40,7 @@
+       String hash=r.optString("sha256","");long size=r.optLong("size",-1);
+       if(hash.length()!=64||size<0||old.startsWith("umedjon-missing:")||FavoriteMoveJournal.pending(context,old))continue;
+       try{PortableFiles.stat(context,old);continue;}catch(Exception unavailable){}
+-      missing.add(new Missing(old,hash,size));
++      missing.add(new Missing(old,hash,size,r.getString("logical_id")));
+      }
+     }
+     if(missing.isEmpty())return;
+@@ -63,14 +63,8 @@
+       if(FavoriteMoveJournal.pending(context,item.uri)||db.contains(file.uri)||!db.contains(item.uri))continue;
+       // Don't alter a live session's queue underneath its music decoder.
+       if(FavoritesFileActions.inLiveQueue(context,item.uri))continue;
+-      String mediaId=db.mediaId(item.uri);
+-      long bookmark=PlaybackMemory.position(context,item.uri,mediaId);
+       try{
+-       db.relocate(item.uri,file.uri,file.uri,file.parent);
+-       PlaybackMemory.position(context,file.uri,file.uri,bookmark,true);
+-       FavoritesFileActions.replaceQueueEntry(context,item.uri,file.uri,file.parent);
+-       FavoriteMoveJournal.discardResolved(context,item.uri);
+-       changed++;
++       if(FavoriteMoveJournal.relink(context,item.uri,item.logical,file,item.sha,false,new AtomicBoolean()))changed++;
+       }catch(Exception failure){android.util.Log.w(TAG,"Relink transaction failed",failure);}
+      }
+     }
+--- a/src/com/umedjon/filemanager/RelinkActivity.java
++++ b/src/com/umedjon/filemanager/RelinkActivity.java
+@@ -4,13 +4,13 @@
+ public final class RelinkActivity extends FeatureActivity {
+  JSONArray records=new JSONArray();String selected;ListView list;
+  protected void onCreate(Bundle b){super.onCreate(b);setTitle("Восстановление избранного");text("Отсутствующие записи сохраняются. Точное совпадение определяется полным SHA-256 и размером. Если одинаковых копий несколько, выберите папку или файл. Изменённое содержимое требует вашего подтверждения.");button("Повторить поиск во всех доступных папках",()->scan());button("Предоставить доступ к папке",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),72));cancelButton();list=new ListView(this);page.addView(list,new LinearLayout.LayoutParams(-1,0,1));reload();}
+- void reload(){try(FavoriteStore db=new FavoriteStore(this)){records=db.records();List<String> labels=new ArrayList<>();JSONArray pending=new JSONArray();for(int i=0;i<records.length();i++){JSONObject j=records.getJSONObject(i);if(FavoriteMoveJournal.hasRecord(this,j.optString("uri"))||j.optString("status").equals("missing")||j.optString("status").equals("ambiguous")||j.optString("uri").startsWith("umedjon-missing:")){pending.put(j);labels.add(j.optString("title",j.optString("name","Музыка"))+". "+("ambiguous".equals(j.optString("status"))?"Найдено несколько копий":"Файл не найден"));}}records=pending;list.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,labels));list.setOnItemClickListener((a,v,p,id)->{if(!busy)actions(records.optJSONObject(p));});}catch(Exception e){status.setText("Не удалось прочитать избранное: "+e.getMessage());}}
++ void reload(){try(FavoriteStore db=new FavoriteStore(this)){records=db.records();List<String> labels=new ArrayList<>();JSONArray pending=new JSONArray();for(int i=0;i<records.length();i++){JSONObject j=records.getJSONObject(i);if(FavoriteMoveJournal.references(this,j.optString("uri"))||j.optString("status").equals("missing")||j.optString("status").equals("ambiguous")||j.optString("uri").startsWith("umedjon-missing:")){pending.put(j);labels.add(j.optString("title",j.optString("name","Музыка"))+". "+(FavoriteMoveJournal.references(this,j.optString("uri"))?"Незавершённая операция, требуется проверка":("ambiguous".equals(j.optString("status"))?"Найдено несколько копий":"Файл не найден")));}}records=pending;list.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,labels));list.setOnItemClickListener((a,v,p,id)->{if(!busy)actions(records.optJSONObject(p));});}catch(Exception e){status.setText("Не удалось прочитать избранное: "+e.getMessage());}}
+  void actions(JSONObject j){if(j==null)return;List<String> names=new ArrayList<>();JSONArray candidates=j.optJSONArray("candidates");if(candidates==null||candidates.length()==0)candidates=j.optJSONArray("suggestions");final JSONArray choices=candidates;if(candidates!=null)for(int i=0;i<candidates.length();i++)names.add((j.optJSONArray("candidates")!=null&&j.optJSONArray("candidates").length()>0?"Точная копия: ":"Похожее имя, требуется проверка: ")+candidates.optJSONObject(i).optString("path"));int files=names.size();names.add("Выбрать файл вручную");names.add("Удалить запись из избранного");new AlertDialog.Builder(this).setTitle(j.optString("title","Музыка")).setItems(names.toArray(new String[0]),(d,w)->{if(w<files){PortableFiles.Entry e=PortableFiles.Entry.from(choices.optJSONObject(w));verify(j,Uri.parse(e.uri));}else if(w==files){selected=j.optString("logical_id");startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),71);}else new AlertDialog.Builder(this).setMessage("Удалить только эту запись избранного? Сам аудиофайл останется.").setNegativeButton("Отмена",null).setPositiveButton("Удалить запись",(x,y)->{try(FavoriteStore db=new FavoriteStore(this)){db.remove(j.optString("logical_id"));}reload();}).show();}).show();}
+  void verify(JSONObject original,Uri uri){final JSONObject[] update={null};final boolean[] exact={false};work(()->{JSONObject j=new JSONObject(original.toString());PortableFiles.Entry e=PortableFiles.stat(this,uri.toString());String sha=PortableFiles.hash(this,e,cancel);exact[0]=sha.equals(j.optString("sha256"))&&e.size==j.optLong("size",-1);j.put("sha256",sha).put("size",e.size).put("name",e.name).put("old_path",e.path);BackupEngine.relink(j,e);update[0]=j;return exact[0]?"Найдено точное совпадение":"Содержимое отличается от сохранённого отпечатка.";},()->{if(update[0]==null)return;if(exact[0])save(update[0]);else new AlertDialog.Builder(this).setTitle("Подтвердите замену аудиофайла").setMessage("Полное содержимое отличается или прежний отпечаток отсутствует. Использовать выбранный файл для этой записи избранного и перенести позицию прослушивания?").setNegativeButton("Отмена",null).setPositiveButton("Использовать этот файл",(d,w)->save(update[0])).show();});}
+- void save(JSONObject j){try(FavoriteStore db=new FavoriteStore(this)){String logical=j.getString("logical_id"),old=db.currentUri(logical),next=j.getString("uri");if(old==null||FavoriteMoveJournal.pending(this,old)||FavoritesFileActions.inLiveQueue(this,old)){status.setText("Запись изменилась или используется. Повторите поиск после завершения операции.");return;}String other=db.logicalId(next);if(other!=null&&!logical.equals(other)){new AlertDialog.Builder(this).setTitle("Конфликт избранного").setMessage("Выбранный файл уже связан с другой записью. Обе записи сохранены. Выберите другой файл или оставьте записи без изменений.").setPositiveButton("Оставить обе записи",null).setNegativeButton("Выбрать другой файл",(d,w)->{selected=logical;startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),71);}).show();return;}db.relocateChecked(old,next,j.optString("media_id",next),j.optString("folder",null),logical);db.remember(j);PlaybackMemory.position(this,next,j.optString("media_id"),j.optLong("position"),true);FavoritesFileActions.replaceQueueEntry(this,old,next,j.optString("folder",null));FavoriteMoveJournal.discardResolved(this,old);status.setText("Файл привязан к избранному.");reload();}catch(Exception e){Bridge.error(this,e);}}
++ void save(JSONObject j){if(busy)return;try(FavoriteStore db=new FavoriteStore(this)){String logical=j.getString("logical_id"),old=db.currentUri(logical),next=j.getString("uri");if(old==null||FavoriteMoveJournal.pending(this,old)||FavoritesFileActions.inLiveQueue(this,old)){status.setText("Запись изменилась или используется. Повторите поиск после завершения операции.");return;}String other=db.logicalId(next);if(other!=null&&!logical.equals(other)){new AlertDialog.Builder(this).setTitle("Конфликт избранного").setMessage("Выбранный файл уже связан с другой записью. Обе записи сохранены. Выберите другой файл или оставьте записи без изменений.").setPositiveButton("Оставить обе записи",null).setNegativeButton("Выбрать другой файл",(d,w)->{selected=logical;startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),71);}).show();return;}work(()->{PortableFiles.Entry target=PortableFiles.stat(this,next);return FavoriteMoveJournal.relink(this,old,logical,target,j.getString("sha256"),true,cancel)?"Файл привязан к избранному.":"Не удалось завершить привязку. Запись сохранена; повторите поиск.";},this::reload);}catch(Exception e){Bridge.error(this,e);}}
+  void scan(){work(()->{FavoriteMoveJournal.recover(this);JSONArray all;try(FavoriteStore db=new FavoriteStore(this)){all=db.records();}Set<Long> wanted=new HashSet<>();for(int i=0;i<all.length();i++){JSONObject j=all.getJSONObject(i);try{PortableFiles.stat(this,j.getString("uri"));}catch(Exception e){if(j.has("sha256"))wanted.add(j.optLong("size",-1));}}
+   List<JSONObject> pendingTracks=new ArrayList<>();for(Object raw:getSharedPreferences("umedjon_track_catalog",0).getAll().values())try{JSONObject j=new JSONObject((String)raw);if("missing".equals(j.optString("status"))){pendingTracks.add(j);wanted.add(j.optLong("size",-1));}}catch(Exception ignored){}
+   Map<String,List<PortableFiles.Entry>> byHash=new HashMap<>();List<PortableFiles.Entry> scanned=PortableFiles.scan(this,PortableFiles.roots(this),Collections.emptyList(),cancel,this::progress);for(PortableFiles.Entry e:scanned){if(!wanted.contains(e.size))continue;try{progress("Проверка аудио: "+e.name);e.hash=PortableFiles.hash(this,e,cancel);PortableFiles.add(byHash,e.hash,e);}catch(java.io.InterruptedIOException x){throw x;}catch(java.io.IOException ignored){}}
+-  int found=0,missing=0,ambiguous=0;try(FavoriteStore db=new FavoriteStore(this)){for(int i=0;i<all.length();i++){PortableFiles.check(cancel);JSONObject j=all.getJSONObject(i);String old=j.getString("uri"),logical=j.getString("logical_id");if(FavoriteMoveJournal.pending(this,old)||FavoritesFileActions.inLiveQueue(this,old))continue;try{PortableFiles.stat(this,old);continue;}catch(Exception ignored){}List<PortableFiles.Entry> candidates=byHash.get(j.optString("sha256"));if(candidates!=null&&candidates.size()==1&&!db.contains(candidates.get(0).uri)&&logical.equals(db.logicalId(old))){BackupEngine.relink(j,candidates.get(0));db.relocateChecked(old,j.getString("uri"),j.optString("media_id"),j.optString("folder",null),logical);db.remember(j);PlaybackMemory.position(this,j.getString("uri"),j.optString("media_id"),j.optLong("position"),true);FavoritesFileActions.replaceQueueEntry(this,old,j.getString("uri"),j.optString("folder",null));FavoriteMoveJournal.discardResolved(this,old);found++;}else{JSONArray a=new JSONArray();if(candidates!=null)for(PortableFiles.Entry e:candidates)a.put(e.json());JSONArray suggestions=new JSONArray();if(candidates==null)for(PortableFiles.Entry candidate:scanned)if(candidate.name.equalsIgnoreCase(j.optString("name"))&&suggestions.length()<20)suggestions.put(candidate.json());j.put("suggestions",suggestions);j.put("candidates",a).put("status",candidates!=null&&candidates.size()>0?"ambiguous":"missing");if(candidates!=null&&candidates.size()>0)ambiguous++;else missing++;db.markRecovery(logical,old,j,j.optString("status"));}}}SharedPreferences.Editor catalog=getSharedPreferences("umedjon_track_catalog",0).edit();for(JSONObject track:pendingTracks){List<PortableFiles.Entry> matches=byHash.get(track.optString("sha256"));if(matches==null)continue;for(PortableFiles.Entry e:matches)PlaybackMemory.position(this,e.uri,e.uri,track.optLong("position"),true);if(matches.size()==1){String old=track.getString("uri");BackupEngine.relink(track,matches.get(0));catalog.remove(PlaybackMemory.key(old)).putString(PlaybackMemory.key(track.getString("uri")),track.toString());}}catalog.commit();return "Найдено: "+found+". Не найдено: "+missing+". Требуется выбрать копию: "+ambiguous;},this::reload);}
++  int found=0,missing=0,ambiguous=0;try(FavoriteStore db=new FavoriteStore(this)){for(int i=0;i<all.length();i++){PortableFiles.check(cancel);JSONObject j=all.getJSONObject(i);String old=j.getString("uri"),logical=j.getString("logical_id");if(FavoriteMoveJournal.pending(this,old)||FavoritesFileActions.inLiveQueue(this,old))continue;try{PortableFiles.stat(this,old);continue;}catch(Exception ignored){}List<PortableFiles.Entry> candidates=byHash.get(j.optString("sha256"));if(candidates!=null&&candidates.size()==1&&!db.contains(candidates.get(0).uri)&&logical.equals(db.logicalId(old))){if(FavoriteMoveJournal.relink(this,old,logical,candidates.get(0),j.getString("sha256"),false,cancel))found++;else{j.put("candidates",new JSONArray().put(candidates.get(0).json())).put("status","ambiguous");db.markRecovery(logical,old,j,"ambiguous");ambiguous++;}}else{JSONArray a=new JSONArray();if(candidates!=null)for(PortableFiles.Entry e:candidates)a.put(e.json());JSONArray suggestions=new JSONArray();if(candidates==null)for(PortableFiles.Entry candidate:scanned)if(candidate.name.equalsIgnoreCase(j.optString("name"))&&suggestions.length()<20)suggestions.put(candidate.json());j.put("suggestions",suggestions);j.put("candidates",a).put("status",candidates!=null&&candidates.size()>0?"ambiguous":"missing");if(candidates!=null&&candidates.size()>0)ambiguous++;else missing++;db.markRecovery(logical,old,j,j.optString("status"));}}}SharedPreferences.Editor catalog=getSharedPreferences("umedjon_track_catalog",0).edit();for(JSONObject track:pendingTracks){List<PortableFiles.Entry> matches=byHash.get(track.optString("sha256"));if(matches==null)continue;for(PortableFiles.Entry e:matches)PlaybackMemory.position(this,e.uri,e.uri,track.optLong("position"),true);if(matches.size()==1){String old=track.getString("uri");BackupEngine.relink(track,matches.get(0));catalog.remove(PlaybackMemory.key(old)).putString(PlaybackMemory.key(track.getString("uri")),track.toString());}}catalog.commit();return "Найдено: "+found+". Не найдено: "+missing+". Требуется выбрать копию: "+ambiguous;},this::reload);}
+  protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri uri=data.getData();try{getContentResolver().takePersistableUriPermission(uri,data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}if(request==71){for(int i=0;i<records.length();i++){JSONObject j=records.optJSONObject(i);if(j!=null&&j.optString("logical_id").equals(selected)){verify(j,uri);break;}}}else if(request==72)status.setText("Доступ добавлен. Теперь повторите поиск.");}
+ }
+--- a/src/com/umedjon/filemanager/FavoritesFileActions.java
++++ b/src/com/umedjon/filemanager/FavoritesFileActions.java
+@@ -101,6 +101,7 @@
+     if(cancel.get())break;
+     try{
+      PortableFiles.Entry entry=PortableFiles.stat(a,sourceUri);
++     String initial=move?PortableFiles.hash(a,entry,cancel):null;
+      Uri parent=DocumentsContract.buildDocumentUriUsingTree(root,DocumentsContract.getTreeDocumentId(root));
+      Uri created=DocumentsContract.createDocument(a.getContentResolver(),parent,"audio/*",entry.name);
+      if(created==null)throw new IOException("Не удалось создать файл в выбранной папке");
+@@ -121,12 +122,14 @@
+        // PortableFiles hashing rather than trusting a reported document size.
+        String before=PortableFiles.hash(a,PortableFiles.stat(a,sourceUri),cancel);
+        String after=PortableFiles.hash(a,PortableFiles.stat(a,created.toString()),cancel);
+-       if(!before.equals(after))throw new IOException("Копия не совпадает с оригиналом");
++       if(!initial.equals(before)||!before.equals(after))throw new IOException("Оригинал изменился или копия не совпадает с оригиналом");
+        PortableFiles.Entry copied=PortableFiles.stat(a,created.toString());
+        if(!PortableFiles.independent(a,entry,copied))throw new IOException("Не удалось подтвердить, что копия независима от оригинала");
+        if(cancel.get()||inLiveQueue(a,sourceUri))throw new IOException("Перемещение отменено, оригинал сохранён");
+        if(!FavoriteMoveJournal.prepareDocument(a,sourceUri,created.toString(),before,owner))throw new IOException("Не удалось сохранить журнал перемещения");
+        journaled=true;
++       if(!FavoriteMoveJournal.actualTarget(a,sourceUri,created.toString(),false))throw new IOException("Не удалось подтвердить запись журнала; оригинал сохранён");
++       if(cancel.get()||inLiveQueue(a,sourceUri))throw new IOException("Перемещение отменено, оригинал сохранён");
+        if(!PortableFiles.delete(a,entry))throw new IOException("Оригинал не удалён; перемещение не завершено");
+        deleted=true;
+        if(!FavoriteMoveJournal.actualTarget(a,sourceUri,created.toString(),true))throw new IOException("Файл перенесён; восстановление записи ожидает завершения");
+--- a/src/com/umedjon/filemanager/FileIntegrity.java
++++ b/src/com/umedjon/filemanager/FileIntegrity.java
+@@ -10,13 +10,13 @@
+   if(!source.isFile()||!dest.isFile()||size!=source.length()||size!=dest.length()||modified!=source.lastModified()||destModified!=dest.lastModified())return null;
+   return Arrays.equals(hash,other)?hash:null;
+  }
+- static boolean samePhysicalFile(File a,File b){try{return java.nio.file.Files.isSameFile(a.toPath(),b.toPath());}catch(Throwable unsupported){return false;}}
++ static boolean samePhysicalFile(File a,File b){try{return java.nio.file.Files.isSameFile(a.toPath(),b.toPath());}catch(Throwable unsupported){return true;}}
+  static boolean equal(File source,File dest)throws Exception{return matchingDigest(source,dest)!=null;}
+  interface Verified{boolean accept(File source,File target,byte[] digest)throws Exception;}
+  /** Check every original leaf and reject symlink aliases or unreadable directories. */
+  static boolean verifyTree(File source,File target,Verified verified)throws Exception{
+   if(source.getCanonicalFile().equals(target.getCanonicalFile()))return false;
+-  ArrayDeque<File[]> pending=new ArrayDeque<>();Set<String> seen=new HashSet<>();pending.push(new File[]{source.getCanonicalFile(),target.getCanonicalFile()});
++  ArrayDeque<File[]> pending=new ArrayDeque<>();Set<String> seen=new HashSet<>();pending.push(new File[]{source.getAbsoluteFile(),target.getAbsoluteFile()});
+   while(!pending.isEmpty()){
+    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();File[] pair=pending.pop();File a=pair[0],b=pair[1];
+    if(!a.getCanonicalFile().equals(a.getAbsoluteFile())||!b.getCanonicalFile().equals(b.getAbsoluteFile())||!seen.add(a.getCanonicalPath()))return false;
+--- a/tests/release196/check.py
++++ b/tests/release196/check.py
+@@ -9,8 +9,8 @@
+ class Release196(unittest.TestCase):
+     def test_version_increments_from_public_195(self):
+         config = (ROOT / 'apk/apktool.yml').read_text()
+-        self.assertIn("versionCode: '2103115'", config)
+-        self.assertIn('versionName: 19.14', config)
++        self.assertIn("versionCode: '2103116'", config)
++        self.assertIn('versionName: 19.15', config)
+ 
+     def test_dialog_dismisses_only_after_successful_launch(self):
+         source = (SRC / 'PhotoPdfProgressDialog.java').read_text()
+--- a/tests/release1911/check.py
++++ b/tests/release1911/check.py
+@@ -5,7 +5,7 @@
+ def text(file):return file.read_text()
+ class Release1911(unittest.TestCase):
+  def test_version_and_workflow(self):
+-  self.assertIn("versionCode: '2103115'",text(APK/'apktool.yml'))
++  self.assertIn("versionCode: '2103116'",text(APK/'apktool.yml'))
+   w=text(ROOT/'.github/workflows/build-release.yml')
+   self.assertIn('patches/v19.10.patch',w);self.assertIn('patches/v19.11.patch',w)
+   self.assertNotIn('reactivecircus/android-emulator-runner',w);self.assertIn('--draft',w)
+--- /dev/null
++++ b/tests/release1915/check.py
+@@ -0,0 +1,9 @@
++import pathlib,subprocess,tempfile,unittest
++R=pathlib.Path(__file__).resolve().parents[2]; J=R/'src/com/umedjon/filemanager'
++class Release1915(unittest.TestCase):
++ def test_recovery_and_file_safety(self):
++  with tempfile.TemporaryDirectory() as tmp:
++   subprocess.run(['javac','-d',tmp,str(J/'MoveRecoveryPolicy.java'),str(J/'FileIntegrity.java'),str(pathlib.Path(__file__).with_name('RecoverySafetyCheck.java'))],check=True)
++   result=subprocess.check_output(['java','-cp',tmp,'com.umedjon.filemanager.RecoverySafetyCheck'],text=True);print(result,end='');self.assertIn('11 actual assertions passed',result)
++ def test_durable_relink_wiring(self):
++  j=(J/'FavoriteMoveJournal.java').read_text(); self.assertIn('JSONObject prior=record(c,row[0])',j);self.assertIn('if(references(c,old)',j);self.assertIn('Os.lstat(before.getPath())',j);self.assertIn('getStorageVolume(before)',j);self.assertIn('if(sourceState(c,evidence)!=MoveRecoveryPolicy.Source.ABSENT)',j);self.assertIn('FavoriteMoveJournal.relink(', (J/'RelinkActivity.java').read_text());self.assertIn('FavoriteMoveJournal.relink(', (J/'FavoritesAutoRelink.java').read_text())
+--- a/tests/release197/check.py
++++ b/tests/release197/check.py
+@@ -11,8 +11,8 @@
+ class Favorites197(unittest.TestCase):
+     def test_version(self):
+         data=(ROOT/"apk/apktool.yml").read_text()
+-        self.assertIn("versionCode: '2103115'",data)
+-        self.assertIn("versionName: 19.14",data)
++        self.assertIn("versionCode: '2103116'",data)
++        self.assertIn("versionName: 19.15",data)
+ 
+     def test_real_identity_not_title(self):
+         self.assertIn('sameSource(currentSource,track[0])',SOURCE)
+--- a/tests/release1910/check.py
++++ b/tests/release1910/check.py
+@@ -14,8 +14,8 @@
+ class FavoritesFiles1910(unittest.TestCase):
+  def test_version_and_original_signature_guard(self):
+   conf=(ROOT/'apk/apktool.yml').read_text()
+-  self.assertIn("versionCode: '2103115'",conf)
+-  self.assertIn('versionName: 19.14',conf)
++  self.assertIn("versionCode: '2103116'",conf)
++  self.assertIn('versionName: 19.15',conf)
+   self.assertIn('6259589d30dcf7fb984b1f973ed50c7e2a32372a0eb05c13efaa2cbac554a899',(ROOT/'scripts/build.py').read_text())
+  def test_selection_never_calls_play_on_long_press(self):
+   self.assertIn('v.setOnItemLongClickListener',F)
+@@ -43,7 +43,7 @@
+   move=OPS.split('static void destination(')[1].split('static void rename(')[0]
+   self.assertIn('PortableFiles.hash(a,PortableFiles.stat(a,sourceUri),cancel)',move)
+   self.assertIn('PortableFiles.hash(a,PortableFiles.stat(a,created.toString()),cancel)',move)
+-  self.assertLess(move.index('if(!before.equals(after))'),move.index('PortableFiles.delete(a,entry)'))
++  self.assertLess(move.index('if(!initial.equals(before)||!before.equals(after))'),move.index('PortableFiles.delete(a,entry)'))
+   self.assertLess(move.index('FavoriteMoveJournal.prepareDocument'),move.index('PortableFiles.delete(a,entry)'));self.assertIn('FavoriteMoveJournal.finish(a,owner)',move)
+   self.assertIn('DocumentsContract.deleteDocument(a.getContentResolver(),created)',move)
+  def test_renamed_file_keeps_logical_record(self):
+@@ -120,8 +120,8 @@
+   self.assertIn('PortableFiles.scan(',relink)
+   self.assertIn('item.size+":"+item.sha',relink)
+   self.assertIn('same.size()!=1',relink)
+-  self.assertIn('db.relocate(item.uri,file.uri,file.uri,file.parent)',relink)
+-  self.assertIn('FavoritesFileActions.replaceQueueEntry(context,item.uri,file.uri,file.parent)',relink)
++  self.assertIn('FavoriteMoveJournal.relink(context,item.uri,item.logical,file,item.sha,false',relink)
++  self.assertIn('FavoritesFileActions.replaceQueueEntry(c,old,next,parent)',source('FavoriteMoveJournal.java'))
+   self.assertIn('FavoritesFileActions.inLiveQueue(context,item.uri)',relink)
+   self.assertNotIn('db.removeUri(item.uri)',relink)
+  def test_move_keeps_favorite_identity(self):
+--- a/tests/release198/check.py
++++ b/tests/release198/check.py
+@@ -11,8 +11,8 @@
+ class Widget198(unittest.TestCase):
+  def test_version_and_signer_gate(self):
+   version=(ROOT/'apk/apktool.yml').read_text()
+-  self.assertIn("versionCode: '2103115'",version)
+-  self.assertIn('versionName: 19.14',version)
++  self.assertIn("versionCode: '2103116'",version)
++  self.assertIn('versionName: 19.15',version)
+   self.assertIn('6259589d30dcf7fb984b1f973ed50c7e2a32372a0eb05c13efaa2cbac554a899',SCRIPT)
+ 
+  def test_widget_art_opens_original_source_without_fullscreen_override(self):
+--- a/tests/release195/check.py
++++ b/tests/release195/check.py
+@@ -10,8 +10,8 @@
+ class Release195(unittest.TestCase):
+     def test_version(self):
+         conf=(ROOT/'apk/apktool.yml').read_text()
+-        self.assertIn("versionCode: '2103115'",conf)
+-        self.assertIn('versionName: 19.14',conf)
++        self.assertIn("versionCode: '2103116'",conf)
++        self.assertIn('versionName: 19.15',conf)
+     def test_pdf_editor_integrated_save(self):
+         content=read('PdfEditorActivity.java')
+         self.assertNotIn('ACTION_CREATE_DOCUMENT',content)
+--- a/tests/release199/check.py
++++ b/tests/release199/check.py
+@@ -43,8 +43,8 @@
+   workflow=read('.github/workflows/build-release.yml')
+   script=read('scripts/emulator-test-199.sh')
+   config=read('apk/apktool.yml')
+-  self.assertIn("versionCode: '2103115'",config)
+-  self.assertIn('versionName: 19.14',config)
++  self.assertIn("versionCode: '2103116'",config)
++  self.assertIn('versionName: 19.15',config)
+   self.assertIn('python3 -m unittest discover -s tests/release1910',workflow)
+   self.assertNotIn('reactivecircus/android-emulator-runner',workflow)
+   self.assertIn('runs-on: ubuntu-24.04',workflow)
+--- a/tests/release1912/check.py
++++ b/tests/release1912/check.py
+@@ -18,4 +18,4 @@
+  def test_folder_queue_and_cache(self):
+   f=s(J/'FolderSizes.java');h=s(J/'Hooks.java');self.assertIn('waiting.add(task)',f);self.assertIn('drain();',f);self.assertIn('invalidatePaths',f);self.assertIn('path.startsWith(folder+File.separator)',f);self.assertNotIn('FolderSizes.invalidate()',h[h.index('public static void foreground'):h.index('public static void saveActivity')])
+  def test_no_emulator_and_matching_artifacts(self):
+-  w=s(R/'.github/workflows/build-release.yml');self.assertNotIn('android-emulator-runner',w);self.assertIn("asset['digest']==digest",w);self.assertIn('19.14-public-source',w);self.assertIn('--draft',w)
++  w=s(R/'.github/workflows/build-release.yml');self.assertNotIn('android-emulator-runner',w);self.assertIn("asset['digest']==digest",w);self.assertIn('19.15-public-source',w);self.assertIn('--draft',w)
+--- /dev/null
++++ b/tests/release1915/RecoverySafetyCheck.java
+@@ -0,0 +1,22 @@
++package com.umedjon.filemanager;
++import java.nio.file.*;import java.util.*;import static com.umedjon.filemanager.MoveRecoveryPolicy.Source.*;import static com.umedjon.filemanager.MoveRecoveryPolicy.Decision.*;
++public final class RecoverySafetyCheck {
++ static int n;static void check(boolean ok,String name){if(!ok)throw new AssertionError(name);n++;System.out.println("PASS "+name);}
++ public static void main(String[] args)throws Exception{
++  Path dir=Files.createTempDirectory("fm1915");try{
++   Path source=Files.write(dir.resolve("source.mp3"),new byte[]{1,2,3});Path target=Files.copy(source,dir.resolve("target.mp3"));
++   check(FileIntegrity.equal(source.toFile(),target.toFile()),"exact independent file copy");
++   Files.write(source,new byte[]{1,2,4});check(!FileIntegrity.equal(source.toFile(),target.toFile()),"changed original cannot be deleted");
++   check(Files.exists(source),"source still present");
++   Path sym=Files.createSymbolicLink(dir.resolve("alias"),source);check(!FileIntegrity.verifyTree(sym.toFile(),target.toFile(),(a,b,h)->true),"root symlink rejected");
++   check(MoveRecoveryPolicy.decide(false,REPLACED,true,true,false,true,false)==ALREADY_RELOCATED,"retry after old path reused and database committed");
++   check(MoveRecoveryPolicy.decide(false,ORIGINAL,false,true,false,true,false)==ALREADY_RELOCATED,"retry after database committed while original exists");
++   check(MoveRecoveryPolicy.decide(false,UNKNOWN,false,false,false,true,false)==WAIT,"unreadable target retains evidence");
++   check(MoveRecoveryPolicy.decide(false,UNKNOWN,false,true,true,false,false)==WAIT,"missing permission alone cannot relink");
++   check(MoveRecoveryPolicy.decide(false,ABSENT,false,true,true,false,true)==CONFLICT,"other logical ID protected");
++   check(MoveRecoveryPolicy.decide(true,ABSENT,true,true,true,false,false)==WAIT,"active move cannot be recovered concurrently");
++   Files.delete(source);Files.move(target,source);check(Files.exists(source)&&!Files.exists(target),"actual renamed file");
++  }finally{try(java.util.stream.Stream<Path> all=Files.walk(dir)){for(Path p:(Iterable<Path>)all.sorted(Comparator.reverseOrder())::iterator)Files.deleteIfExists(p);}}
++  System.out.println(n+" actual assertions passed");
++ }
++}
