@@ -1,0 +1,878 @@
+--- a/.github/workflows/build-release.yml
++++ b/.github/workflows/build-release.yml
+@@ -1,11 +1,11 @@
+-name: Build, verify and draft UMEDJON 19.11
++name: Build, verify and draft UMEDJON 19.12
+ 
+ on:
+   workflow_dispatch:
+   push:
+     branches: [main]
+     paths:
+-      - 'releases/request-v19.11.txt'
++      - 'releases/request-v19.12.txt'
+ 
+ permissions:
+   contents: write
+@@ -37,7 +37,7 @@
+       - name: Install APK inspection tools
+         run: sdkmanager 'build-tools;35.0.0'
+ 
+-      - name: Restore verified 19.5 sources and apply the 19.6–19.11 patches
++      - name: Restore verified 19.5 sources and apply the 19.6–19.12 patches
+         run: |
+           set -euo pipefail
+           test -d sources/v19.5
+@@ -48,6 +48,7 @@
+           test -f patches/v19.9.patch
+           test -f patches/v19.10.patch
+           test -f patches/v19.11.patch
++          test -f patches/v19.12.patch
+           (cd sources/v19.5 && sha256sum -c SHA256SUMS)
+           cat sources/v19.5/source.part-* > "$RUNNER_TEMP/File-Manager-UMEDJON-19.5-Source.zip"
+           unzip -tq "$RUNNER_TEMP/File-Manager-UMEDJON-19.5-Source.zip"
+@@ -59,6 +60,7 @@
+           (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.9.patch")
+           (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.10.patch")
+           (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.11.patch")
++          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.12.patch")
+           test ! -e "$RUNNER_TEMP/project/UMEDJON-Source/keys/signing.json"
+           test ! -e "$RUNNER_TEMP/project/UMEDJON-Source/keys/umedjon.jks"
+ 
+@@ -74,6 +76,7 @@
+           python3 -m unittest discover -s tests/release199 -p check.py -v
+           python3 -m unittest discover -s tests/release1910 -p check.py -v
+           python3 -m unittest discover -s tests/release1911 -p check.py -v
++          python3 -m unittest discover -s tests/release1912 -p check.py -v
+ 
+       - name: Restore the original signing key from Secrets
+         env:
+@@ -97,36 +100,37 @@
+           set -euo pipefail
+           cd "$RUNNER_TEMP/project/UMEDJON-Source"
+           python3 scripts/build.py
+-          test -s output/File-Manager-UMEDJON-19.11.apk
++          test -s output/File-Manager-UMEDJON-19.12.apk
+ 
+       - name: Verify package, version, signer and SHA-256
+         run: |
+           set -euo pipefail
+-          APK="$RUNNER_TEMP/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.11.apk"
++          APK="$RUNNER_TEMP/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.12.apk"
+           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+           python3 - <<'PY'
+           import pathlib,re,os
+           text=(pathlib.Path(os.environ['RUNNER_TEMP'])/'badging.txt').read_text()
+           match=re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'",text,re.M)
+           assert match, 'Unable to read APK package identity'
+-          assert match.groups()==('com.umedjon.filemanager','2103112','19.11'),match.groups()
++          assert match.groups()==('com.umedjon.filemanager','2103113','19.12'),match.groups()
+           PY
+-          java -jar "$RUNNER_TEMP/project/UMEDJON-Source/toolchain/sdk/android-15/lib/apksigner.jar" verify --verbose "$APK"
++          java -jar "$RUNNER_TEMP/project/UMEDJON-Source/toolchain/sdk/android-15/lib/apksigner.jar" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/signer.txt"
++          grep -Fq "Signer #1 certificate SHA-256 digest: 6259589d30dcf7fb984b1f973ed50c7e2a32372a0eb05c13efaa2cbac554a899" "$RUNNER_TEMP/signer.txt"
+           sha256sum "$APK"
+ 
+       - name: Upload verified APK as workflow artifact
+         uses: actions/upload-artifact@v4
+         with:
+-          name: File-Manager-UMEDJON-19.11-signed
+-          path: ${{ runner.temp }}/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.11.apk
++          name: File-Manager-UMEDJON-19.12-signed
++          path: ${{ runner.temp }}/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.12.apk
+           if-no-files-found: error
+ 
+-      - name: Package complete public 19.11 sources without private keys
++      - name: Package complete public 19.12 sources without private keys
+         run: |
+           set -euo pipefail
+           cd "$RUNNER_TEMP/project/UMEDJON-Source"
+           python3 scripts/package-release195.py --public-only
+-          SOURCE="$RUNNER_TEMP/deliverables/File-Manager-UMEDJON-19.11-Source.zip"
++          SOURCE="$RUNNER_TEMP/deliverables/File-Manager-UMEDJON-19.12-Source.zip"
+           unzip -tq "$SOURCE"
+           if unzip -Z -1 "$SOURCE" | grep -E '^UMEDJON-Source/keys/'; then
+             echo 'Signing material detected in public ZIP' >&2
+@@ -136,20 +140,20 @@
+       - name: Create an unpublished draft after verified local-build-equivalent checks
+         env:
+           GH_TOKEN: ${{ github.token }}
+-          RELEASE_TAG: v19.11
+-        run: |
+-          set -euo pipefail
+-          APK="$RUNNER_TEMP/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.11.apk"
+-          SOURCE="$RUNNER_TEMP/deliverables/File-Manager-UMEDJON-19.11-Source.zip"
++          RELEASE_TAG: v19.12
++        run: |
++          set -euo pipefail
++          APK="$RUNNER_TEMP/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.12.apk"
++          SOURCE="$RUNNER_TEMP/deliverables/File-Manager-UMEDJON-19.12-Source.zip"
+           python3 - <<'PY'
+           import hashlib,json,os,pathlib
+           tag=os.environ['RELEASE_TAG'];repo=os.environ['GITHUB_REPOSITORY']
+-          apk=pathlib.Path(os.environ['RUNNER_TEMP'])/'project/UMEDJON-Source/output/File-Manager-UMEDJON-19.11.apk'
++          apk=pathlib.Path(os.environ['RUNNER_TEMP'])/'project/UMEDJON-Source/output/File-Manager-UMEDJON-19.12.apk'
+           out=pathlib.Path(os.environ['RUNNER_TEMP'])/'update.json'
+-          data={'versionName':'19.11','versionCode':2103112,
++          data={'versionName':'19.12','versionCode':2103113,
+                 'apkUrl':f'https://github.com/{repo}/releases/download/{tag}/{apk.name}',
+                 'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),
+-                'notes':'Обновлён интерфейс избранных треков, добавлены сведения о файлах и размер папок, доработаны выделение и доступность, упорядочены меню.',
++                'notes':'Улучшено сохранение выделения, безопасность операций в избранном и подсчёт размеров папок.',
+                 'releaseUrl':f'https://github.com/{repo}/releases/tag/{tag}'}
+           out.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+           PY
+@@ -158,16 +162,46 @@
+           if [ -z "$RELEASE_ID" ]; then
+             gh release create "$RELEASE_TAG" "$APK" "$SOURCE" "$RUNNER_TEMP/update.json" \
+               --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+-              --title 'Файловый менеджер UMEDJON — версия 19.11' \
+-              --notes 'Обновлён интерфейс избранных треков, добавлены сведения о файлах и размер папок, доработаны выделение и доступность, упорядочены меню.'
++              --title 'Файловый менеджер UMEDJON — версия 19.12' \
++              --notes 'Улучшено сохранение выделения, безопасность операций в избранном и подсчёт размеров папок.'
+             RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+               --jq ".[] | select(.tag_name == \"${RELEASE_TAG}\") | .id" | head -n 1)"
+           fi
+           test -n "$RELEASE_ID"
+           test "$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.draft')" = true
+           ASSETS="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.assets[].name')"
+-          printf '%s\n' "$ASSETS" | grep -Fxq 'File-Manager-UMEDJON-19.11.apk'
+-          printf '%s\n' "$ASSETS" | grep -Fxq 'File-Manager-UMEDJON-19.11-Source.zip'
++          printf '%s\n' "$ASSETS" | grep -Fxq 'File-Manager-UMEDJON-19.12.apk'
++          printf '%s\n' "$ASSETS" | grep -Fxq 'File-Manager-UMEDJON-19.12-Source.zip'
+           printf '%s\n' "$ASSETS" | grep -Fxq 'update.json'
+-          gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" \
+-            --jq '{draft: .draft, url: .html_url, assets: [.assets[].name]}'
++          gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" > "$RUNNER_TEMP/release-verified.json"
++          python3 - <<'PY'
++          import hashlib,json,os,pathlib
++          root=pathlib.Path(os.environ['RUNNER_TEMP'])
++          release=json.loads((root/'release-verified.json').read_text())
++          assert release['draft'] and release['tag_name']=='v19.12'
++          paths=[root/'project/UMEDJON-Source/output/File-Manager-UMEDJON-19.12.apk',root/'deliverables/File-Manager-UMEDJON-19.12-Source.zip',root/'update.json']
++          for path in paths:
++              digest='sha256:'+hashlib.sha256(path.read_bytes()).hexdigest()
++              asset=next(a for a in release['assets'] if a['name']==path.name)
++              assert asset['digest']==digest,(path.name,asset['digest'],digest)
++              print(path.name,digest)
++          assert json.loads(paths[2].read_text())['sha256']==hashlib.sha256(paths[0].read_bytes()).hexdigest()
++          print(release['html_url'])
++          PY
++
++      - name: Upload exact public source ZIP
++        uses: actions/upload-artifact@v4
++        with:
++          name: File-Manager-UMEDJON-19.12-public-source
++          path: ${{ runner.temp }}/deliverables/File-Manager-UMEDJON-19.12-Source.zip
++          if-no-files-found: error
++
++      - name: Upload exact release files and metadata
++        uses: actions/upload-artifact@v4
++        with:
++          name: File-Manager-UMEDJON-19.12-final
++          path: |
++            ${{ runner.temp }}/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.12.apk
++            ${{ runner.temp }}/deliverables/File-Manager-UMEDJON-19.12-Source.zip
++            ${{ runner.temp }}/update.json
++          if-no-files-found: error
+--- a/BUILD-RESULT.json
++++ b/BUILD-RESULT.json
+@@ -1,23 +1,10 @@
+ {
+-  "apk": "File-Manager-UMEDJON-19.11.apk",
+-  "version": "19.11",
+-  "version_code": 2103112,
+-  "previous_version_code": 2103111,
++  "version": "19.12",
++  "version_code": 2103113,
++  "previous_version_code": 2103112,
+   "application_id": "com.umedjon.filemanager",
+-  "local_apk_sha256": "13d1897a1b4635cb74ce340dca06bc5c1cf3f08ba7321c80f674de43417589db",
+-  "bytes": 25853090,
+   "signing_certificate_sha256": "6259589d30dcf7fb984b1f973ed50c7e2a32372a0eb05c13efaa2cbac554a899",
+-  "build": "passed",
+-  "apk_crc": "passed",
+-  "dex_validation": "passed",
+-  "host_static_regression_checks": 60,
++  "verification": "See the successful GitHub Actions run, release asset digests and update.json; local and cloud ZIPs need not be identical.",
+   "android_emulator": "not run at owner request",
+-  "physical_android_and_screen_readers": "not tested",
+-  "limitations": [
+-    "Favorites still has a separate adapter; stock list/grid/selection and panel resources are reused, not the entire native physical-folder controller.",
+-    "Favorites retains its existing SAF/PortableFiles operations and safe relinking; it does not implement every action from the native file operation engine.",
+-    "Real gestures, activity lifecycle, view settings, async metadata, performance and upgrade installation require device checks.",
+-    "Folder size supports readable local directories; inaccessible or provider-only directories show an unavailable result. Native per-location preferences are wired via reflection but not tested in Android.",
+-    "Automatic relinking across external moves needs a unique hash match and storage access."
+-  ]
++  "physical_android_and_screen_readers": "not tested"
+ }
+--- /dev/null
++++ b/MANUAL-TESTS-19.12-RU.md
+@@ -0,0 +1,9 @@
++# Ручная проверка 19.12 (без эмулятора)
++
++1. Выделить два файла и папку. Домой → приложение 20 раз, в том числе быстрые переключения, блокировка и недавние приложения. Сразу при первом кадре проверить отметки, счётчик, панели; снять выделение и повторить: оно не должно вернуться. Удалить один выбранный файл другим приложением, вернуться; не должны выделяться соседние файлы. Повторить для аудиокатегории и избранного. Проверить пересоздание Activity и восстановление процесса Android через недавние приложения, не принудительный запуск новой сессии.
++2. Избранное: выбрать файлы из двух папок основной памяти, Копировать → штатная папка → Вставить. Проверить отмену, конфликт имён, прогресс, исходные записи. Переместить в другую папку, включая конфликт имени, проверить фактические байты и запись избранного. При недоступном источнике проверить безопасный SAF-путь. Переименовать, удалить только из избранного, затем отдельно физически удалить с подтверждением. Открыть файл отдельной кнопкой и вернуться: выделение должно сохраниться. Поиск должен исключать скрытые треки из операций.
++3. Jieshuo и TalkBack: папки 50/300/1000+ файлов, четыре свайпа вправо (1→2→3→4→5) и четыре влево (5→4→3→2→1), середина списка и границы прокрутки, при загрузке обложек, в избранном и аудио. Отдельные кнопки в режиме выделения считаются отдельными интерактивными элементами. Проверить первоначальное озвучивание количества объектов без выделения.
++4. Размеры папок: настройка выключена по умолчанию; включить, быстро прокрутить, дождаться очереди; скопировать/переместить файлы, обновить вручную; проверить недоступные папки, символические ссылки и отключение. При кратком уходе в фон размер не должен сбрасываться.
++5. Проверить «Вид», сортировку, нижнее «Ещё», диагностику в настройках и подготовку PDF при нуле/непустом списке. Проверить воспроизведение, уведомление, виджет и возврат назад; создание/редактирование PDF. Перед установкой и публикацией сверить SHA-256 APK с черновиком и update.json.
++
++Ограничение: статические и JVM-проверки не подтверждают отсутствие мерцания, реальную работу скринридеров, полное совпадение всех диалогов и всех вариантов операций на физическом устройстве.
+--- a/VERIFICATION-RU.txt
++++ b/VERIFICATION-RU.txt
+@@ -1,3 +1,7 @@
++Файловый менеджер UMEDJON 19.12 — versionCode 2103113
++Проверки: tests/release1912 и прежние регрессии; результаты сборки и SHA-256 в журнале GitHub Actions и update.json. Эмулятор не запускается. Реальные жесты, установка, жизненный цикл и операции на телефоне требуют ручной проверки. Отдельный адаптер и диалог вида избранного сохранены; штатный буфер подключён для совместимых локальных файлов, другие источники используют SAF.
++
++--- Исторические отчёты ---
+ Файловый менеджер UMEDJON 19.11 · versionCode 2103112 · com.umedjon.filemanager
+ 
+ Локальная сборка из полного проекта: УСПЕШНО.
+--- a/apk/apktool.yml
++++ b/apk/apktool.yml
+@@ -9,8 +9,8 @@
+ packageInfo:
+   forcedPackageId: 127
+ versionInfo:
+-  versionCode: '2103112'
+-  versionName: 19.11
++  versionCode: '2103113'
++  versionName: 19.12
+ doNotCompress:
+ - arsc
+ - dex
+--- a/apk/smali/ax/Z2/e$j.smali
++++ b/apk/smali/ax/Z2/e$j.smali
+@@ -300,6 +300,9 @@
+     .line 15
+     invoke-virtual {v0, p1, p2, p3, v1}, Lcom/alphainventor/filemanager/file/o;->i1(Lcom/alphainventor/filemanager/file/n;Lcom/alphainventor/filemanager/file/n;Lax/z3/c;Lax/l3/i;)V
+ 
++    iget-object v0, p0, Lax/Z2/e$j;->k:Lax/Z2/e;
++    invoke-static {v0, p1, p2}, Lcom/umedjon/filemanager/NativeFavoriteTransfer;->directMoved(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V
++
+     .line 16
+     .line 17
+     .line 18
+@@ -1931,6 +1934,9 @@
+     .line 149
+     invoke-virtual/range {v1 .. v7}, Lcom/alphainventor/filemanager/file/o;->P(Lcom/alphainventor/filemanager/file/n;Lcom/alphainventor/filemanager/file/o;Lcom/alphainventor/filemanager/file/n;ZLax/z3/c;Lax/l3/i;)V
+ 
++    iget-object v0, p0, Lax/Z2/e$j;->k:Lax/Z2/e;
++    invoke-static {v0, p1, p2}, Lcom/umedjon/filemanager/NativeFavoriteTransfer;->directMoved(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V
++
+     .line 150
+     .line 151
+     .line 152
+@@ -2113,6 +2119,17 @@
+ 
+     .line 232
+     invoke-virtual/range {v1 .. v9}, Lcom/alphainventor/filemanager/file/o;->j(Lcom/alphainventor/filemanager/file/n;Lcom/alphainventor/filemanager/file/o;Lcom/alphainventor/filemanager/file/n;ZZZLax/z3/c;Lax/l3/i;)V
++
++    iget-object v1, p0, Lax/Z2/e$j;->k:Lax/Z2/e;
++    invoke-static {v1, p1, p2}, Lcom/umedjon/filemanager/NativeFavoriteTransfer;->verifiedCopy(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z
++    move-result v1
++    if-nez v1, :umedjon_verified_copy
++    new-instance v1, Lax/e3/j;
++    const-string v2, "Favorite copy verification failed; original retained"
++    invoke-direct {v1, v2}, Lax/e3/j;-><init>(Ljava/lang/String;)V
++    throw v1
++    :umedjon_verified_copy
++
+ 
+     .line 233
+     .line 234
+--- a/apk/smali/ax/Z2/e.smali
++++ b/apk/smali/ax/Z2/e.smali
+@@ -6125,6 +6125,8 @@
+ .method protected X()V
+     .locals 4
+ 
++    invoke-static {p0}, Lcom/umedjon/filemanager/NativeFavoriteTransfer;->completed(Ljava/lang/Object;)V
++
+     .line 1
+     iget-object v0, p0, Lax/Z2/e;->H:Lcom/alphainventor/filemanager/file/n;
+ 
+--- a/apk/smali/ax/g3/E$b.smali
++++ b/apk/smali/ax/g3/E$b.smali
+@@ -227,6 +227,8 @@
+ 
+     iget-object v1, p0, Lax/g3/E$b;->Z:Lax/g3/E;
+ 
++    invoke-static {v1}, Lcom/umedjon/filemanager/Hooks;->modeEnded(Ljava/lang/Object;)V
++
+     invoke-static {v1}, Lcom/umedjon/filemanager/PhotoPdfHooks;->reset(Ljava/lang/Object;)V
+ 
+     .line 1
+@@ -331,6 +333,8 @@
+     .locals 5
+ 
+     iget-object v4, p0, Lax/g3/E$b;->Z:Lax/g3/E;
++
++    invoke-static {v4}, Lcom/umedjon/filemanager/Hooks;->selectionInput(Ljava/lang/Object;)V
+ 
+     invoke-static {v4, p1, p2, p5}, Lcom/umedjon/filemanager/PhotoPdfHooks;->checked(Ljava/lang/Object;Landroid/view/ActionMode;IZ)V
+ 
+--- a/apk/smali/ax/g3/E$q0.smali
++++ b/apk/smali/ax/g3/E$q0.smali
+@@ -2187,7 +2187,7 @@
+ 
+     .line 22
+     .line 23
+-    invoke-virtual {v5}, Lax/g3/E;->u3()V
++    invoke-static {v5}, Lcom/umedjon/filemanager/Hooks;->refreshClear(Ljava/lang/Object;)V
+ 
+     .line 24
+     .line 25
+@@ -4492,7 +4492,7 @@
+ 
+     .line 126
+     .line 127
+-    invoke-virtual {v0}, Lax/g3/E;->u3()V
++    invoke-static {v0}, Lcom/umedjon/filemanager/Hooks;->refreshClear(Ljava/lang/Object;)V
+ 
+     .line 128
+     .line 129
+--- a/apk/smali/ax/g3/E.smali
++++ b/apk/smali/ax/g3/E.smali
+@@ -5073,7 +5073,7 @@
+             ">;)V"
+         }
+     .end annotation
+-    invoke-static {}, Lcom/umedjon/filemanager/FolderSizes;->invalidate()V
++    invoke-static {p0}, Lcom/umedjon/filemanager/Hooks;->beforeReplace(Ljava/lang/Object;)V
+ 
+ 
+     .line 1
+@@ -5168,6 +5168,7 @@
+     .line 48
+     .line 49
+     .line 50
++    invoke-static {p0}, Lcom/umedjon/filemanager/Hooks;->afterReplace(Ljava/lang/Object;)V
+     invoke-direct {p0}, Lax/g3/E;->n8()V
+ 
+     .line 51
+@@ -19559,6 +19560,8 @@
+ 
+ .method protected S7(IZZ)Z
+     .locals 4
++
++    invoke-static {p0,p1}, Lcom/umedjon/filemanager/Hooks;->manualRefresh(Ljava/lang/Object;I)V
+ 
+     .line 1
+     const/4 v0, 0x1
+--- a/apk/smali/ax/g3/l0$h.smali
++++ b/apk/smali/ax/g3/l0$h.smali
+@@ -430,6 +430,7 @@
+ 
+     iget-object v1, p0, Lax/g3/l0$h;->q:Lax/g3/l0;
+ 
++    invoke-static {v1}, Lcom/umedjon/filemanager/Hooks;->modeEnded(Ljava/lang/Object;)V
+     invoke-static {v1}, Lcom/umedjon/filemanager/PhotoPdfHooks;->reset(Ljava/lang/Object;)V
+ 
+     .line 1
+@@ -529,6 +530,7 @@
+ 
+     iget-object v0, p0, Lax/g3/l0$h;->q:Lax/g3/l0;
+ 
++    invoke-static {v0}, Lcom/umedjon/filemanager/Hooks;->selectionInput(Ljava/lang/Object;)V
+     invoke-static {v0, p1, p2, p5}, Lcom/umedjon/filemanager/PhotoPdfHooks;->checked(Ljava/lang/Object;Landroid/view/ActionMode;IZ)V
+ 
+     .line 1
+--- a/apk/smali/ax/g3/l0$r.smali
++++ b/apk/smali/ax/g3/l0$r.smali
+@@ -130,6 +130,7 @@
+ 
+     iget-object v1, p0, Lax/g3/l0$r;->Y:Lax/g3/l0;
+ 
++    invoke-static {v1}, Lcom/umedjon/filemanager/Hooks;->modeEnded(Ljava/lang/Object;)V
+     invoke-static {v1}, Lcom/umedjon/filemanager/PhotoPdfHooks;->reset(Ljava/lang/Object;)V
+ 
+     .line 1
+@@ -211,6 +212,7 @@
+ 
+     iget-object v0, p0, Lax/g3/l0$r;->Y:Lax/g3/l0;
+ 
++    invoke-static {v0}, Lcom/umedjon/filemanager/Hooks;->selectionInput(Ljava/lang/Object;)V
+     invoke-static {v0, p1, p2, p5}, Lcom/umedjon/filemanager/PhotoPdfHooks;->checked(Ljava/lang/Object;Landroid/view/ActionMode;IZ)V
+ 
+     .line 1
+--- a/apk/smali/ax/g3/l0.smali
++++ b/apk/smali/ax/g3/l0.smali
+@@ -593,6 +593,7 @@
+     .line 8
+     .line 9
+     :cond_0
++    invoke-static {p0}, Lcom/umedjon/filemanager/Hooks;->beforeReplace(Ljava/lang/Object;)V
+     iget-object v0, p0, Lax/g3/l0;->Q1:Lcom/alphainventor/filemanager/widget/a;
+ 
+     .line 10
+@@ -939,6 +940,7 @@
+     .catchall {:try_start_4 .. :try_end_4} :catchall_0
+ 
+     .line 164
++    invoke-static {p0}, Lcom/umedjon/filemanager/Hooks;->afterReplace(Ljava/lang/Object;)V
+     iget-object v1, p0, Lax/g3/l0;->Q1:Lcom/alphainventor/filemanager/widget/a;
+ 
+     .line 165
+--- a/apk/smali/com/alphainventor/filemanager/activity/MainActivity.smali
++++ b/apk/smali/com/alphainventor/filemanager/activity/MainActivity.smali
+@@ -10274,6 +10274,7 @@
+     .locals 1
+     invoke-static {p0, p1}, Lcom/umedjon/filemanager/Startup;->state(Landroid/app/Activity;Landroid/os/Bundle;)Landroid/os/Bundle;
+     move-result-object p1
++    invoke-static {p0, p1}, Lcom/umedjon/filemanager/Hooks;->readActivity(Landroid/app/Activity;Landroid/os/Bundle;)V
+     :umedjon_try
+     invoke-direct {p0, p1}, Lcom/alphainventor/filemanager/activity/MainActivity;->umedjonGuard_onCreate(Landroid/os/Bundle;)V
+     :umedjon_end
+@@ -11057,6 +11058,7 @@
+     .line 1
+     :try_start_0
+     invoke-super {p0, p1}, Lcom/alphainventor/filemanager/activity/a;->onSaveInstanceState(Landroid/os/Bundle;)V
++    invoke-static {p0, p1}, Lcom/umedjon/filemanager/Hooks;->saveActivity(Landroid/app/Activity;Landroid/os/Bundle;)V
+ 
+     .line 2
+     .line 3
+--- a/src/com/umedjon/filemanager/FavoritesActivity.java
++++ b/src/com/umedjon/filemanager/FavoritesActivity.java
+@@ -71,6 +71,9 @@
+     for(int i=0;i<group.getChildCount();i++)group.getChildAt(i).setActivated(marked);
+    }
+   }
++  ImageButton open=(ImageButton)row.findViewWithTag(Integer.valueOf(Hooks.OPEN));
++  if(open==null){open=new ImageButton(this);open.setTag(Integer.valueOf(Hooks.OPEN));open.setContentDescription("Открыть файл");open.setImageResource(res("drawable","ic_open_in_new"));open.setBackgroundResource(android.R.color.transparent);int size=(int)(48*getResources().getDisplayMetrics().density);if(container instanceof LinearLayout)((LinearLayout)container).addView(open,new LinearLayout.LayoutParams(size,size));}
++  if(open!=null){open.setVisibility(selectionMode!=null&&!isMissing(track)?View.VISIBLE:View.GONE);open.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);open.setFocusable(true);open.setOnClickListener(v->{if(fileBusy)return;for(int i=0;i<tracks.size();i++)if(track[0].equals(tracks.get(i)[0])){if(!isCurrent(track))play(i);startActivity(new Intent().setClassName(this,"com.alphainventor.filemanager.musicplayer.FullScreenPlayerActivity"));break;}});}
+  }
+  void refreshVisibleRows(){
+   AbsListView list=favoritesList();
+@@ -103,7 +106,7 @@
+   playingColor=color==0?android.graphics.Color.CYAN:getResources().getColor(color);
+   mini=new MiniPlayer(this,findViewById(Bridge.res(this,"id","umedjon_favorites_player")),this::onPlaybackChanged);
+   viewMode=viewPrefs().getInt("view",2);sort=viewPrefs().getString("sort","None");thumbnails=viewPrefs().getBoolean("thumbnails",true);largeIcons=viewPrefs().getBoolean("large_icons",false);
+-  if(b!=null){ArrayList<String> marks=b.getStringArrayList("favorite_selection");if(marks!=null)selected.addAll(marks);search=b.getString("favorite_search","");}
++  if(b!=null){restoredAnchor=b.getString("favorite_anchor");restoredTop=b.getInt("favorite_top");ArrayList<String> marks=b.getStringArrayList("favorite_selection");if(marks!=null)selected.addAll(marks);search=b.getString("favorite_search","");}
+   adapter=new BaseAdapter(){
+    public int getCount(){return tracks.size();}
+    public Object getItem(int p){return tracks.get(p);}
+@@ -153,6 +156,7 @@
+ 
+  }
+  static void quietFavoriteChildren(View root,View ancestor){
++  if(Integer.valueOf(Hooks.OPEN).equals(root.getTag()))return;
+   if(root!=ancestor&&root instanceof TextView){root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);root.setFocusable(false);}
+   if(root instanceof ImageView||root!=ancestor&&root instanceof ViewGroup){root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);root.setFocusable(false);}
+   if(root instanceof ViewGroup){ViewGroup g=(ViewGroup)root;for(int i=0;i<g.getChildCount();i++)quietFavoriteChildren(g.getChildAt(i),ancestor);}
+@@ -200,6 +204,7 @@
+   else if(!selected.isEmpty())selectionMode=startActionMode(selectionActions);
+   recalculateMatches();refreshVisibleRows();
+  }
++ String restoredAnchor;int restoredTop;
+  void applyRows(boolean retainPosition,boolean resetAdapter){
+   AbsListView list=resetAdapter?findViewById(res("id",viewMode==1?"umedjon_favorites_list":"umedjon_favorites_grid")):favoritesList();int first=list.getFirstVisiblePosition();View top=list.getChildAt(0);
+   String anchored=first<tracks.size()?tracks.get(first)[0]:null;int offset=top==null?0:top.getTop()-list.getPaddingTop();
+@@ -214,8 +219,8 @@
+      default:order=filename(a).compareToIgnoreCase(filename(b));if(descending)order=-order;}
+     return order==0?filename(a).compareToIgnoreCase(filename(b)):order;});}
+   boolean changed=tracks.size()!=latest.size();if(!changed)for(int i=0;i<latest.size();i++)if(!Arrays.equals(tracks.get(i),latest.get(i))){changed=true;break;}
+-  tracks=latest;recalculateMatches();if(resetAdapter)switchList();else if(changed)adapter.notifyDataSetChanged();
+-  list=favoritesList();if((changed||resetAdapter)&&retainPosition&&!tracks.isEmpty()){int index=-1;for(int i=0;i<tracks.size();i++)if(tracks.get(i)[0].equals(anchored)){index=i;break;}index=index<0?Math.min(first,tracks.size()-1):index;if(list instanceof ListView)((ListView)list).setSelectionFromTop(index,offset);else list.setSelection(index);}
++  tracks=latest;selected.retainAll(idsOf(tracks));if(selectionMode!=null){if(selected.isEmpty())selectionMode.finish();else selectionMode.invalidate();}recalculateMatches();if(resetAdapter)switchList();else if(changed)adapter.notifyDataSetChanged();
++  list=favoritesList();if(restoredAnchor!=null&&!tracks.isEmpty()){for(int i=0;i<tracks.size();i++)if(restoredAnchor.equals(tracks.get(i)[0])){if(list instanceof ListView)((ListView)list).setSelectionFromTop(i,restoredTop);else list.setSelection(i);break;}restoredAnchor=null;}else if((changed||resetAdapter)&&retainPosition&&!tracks.isEmpty()){int index=-1;for(int i=0;i<tracks.size();i++)if(tracks.get(i)[0].equals(anchored)){index=i;break;}index=index<0?Math.min(first,tracks.size()-1):index;if(list instanceof ListView)((ListView)list).setSelectionFromTop(index,offset);else list.setSelection(index);}
+   refreshVisibleRows();
+  }
+  static int compareKnown(long a,long b,boolean desc){if(a<0)return b<0?0:1;if(b<0)return -1;return desc?Long.compare(b,a):Long.compare(a,b);}
+@@ -267,7 +272,7 @@
+   for(String uri:selected){FavoriteMetadata.Info info=metadata.get(uri);if(info==null)return false;if((action==4||action==5||action==6)&&!info.writable)return false;if(action==10&&!FavoritesFileActions.local(uri))return false;}return true;
+  }
+  void updateBottom(){for(Map.Entry<Integer,View> e:bottomButtons.entrySet()){boolean enabled=permitted(e.getKey());e.getValue().setEnabled(enabled);e.getValue().setAlpha(enabled?1f:.45f);}}
+- void execute(int action){if(!fileBusy&&permitted(action))FavoritesFileActions.perform(this,action,new ArrayList<>(selected));}
++ void execute(int action){selected.retainAll(idsOf(tracks));if(selectionMode!=null){if(selected.isEmpty()){selectionMode.finish();return;}selectionMode.invalidate();}if(!fileBusy&&permitted(action))FavoritesFileActions.perform(this,action,new ArrayList<>(selected));}
+  void more(View anchor){PopupMenu menu=new PopupMenu(this,anchor);String[] names={"Поделиться","Свойства","Удалить из избранного","Открыть в обычной папке"};int[] actions={7,8,9,10};for(int i=0;i<names.length;i++){int action=actions[i];if(permitted(action))menu.getMenu().add(names[i]).setOnMenuItemClickListener(item->{execute(action);return true;});}menu.show();}
+  void range(){LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);EditText from=new EditText(this),to=new EditText(this);from.setInputType(2);to.setInputType(2);from.setHint("С позиции");to.setHint("По позицию");from.setContentDescription("Начальная позиция");to.setContentDescription("Конечная позиция");from.setText("1");to.setText(String.valueOf(tracks.size()));form.addView(from);form.addView(to);
+   AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Выделить диапазон").setView(form).setNegativeButton("Отмена",null).setPositiveButton("Выделить",null).create();dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{try{int lo=Integer.parseInt(from.getText().toString()),hi=Integer.parseInt(to.getText().toString());if(lo<1||hi<lo||hi>tracks.size())throw new IllegalArgumentException();for(int i=lo-1;i<hi;i++)selected.add(tracks.get(i)[0]);if(selectionMode!=null)selectionMode.invalidate();refreshVisibleRows();dialog.dismiss();}catch(Exception e){to.setError("Укажите позиции от 1 до "+tracks.size());}}));dialog.show();
+@@ -294,7 +299,7 @@
+  protected void onStart(){super.onStart();mini.start();}
+  protected void onPause(){started=false;super.onPause();}
+  protected void onStop(){started=false;mini.stop();super.onStop();}
+- @Override protected void onSaveInstanceState(Bundle out){out.putStringArrayList("favorite_selection",new ArrayList<>(selected));out.putString("favorite_search",search);super.onSaveInstanceState(out);}
++ @Override protected void onSaveInstanceState(Bundle out){out.putStringArrayList("favorite_selection",new ArrayList<>(selected));out.putString("favorite_search",search);AbsListView list=favoritesList();int first=list.getFirstVisiblePosition();if(first<tracks.size()&&list.getChildCount()>0){out.putString("favorite_anchor",tracks.get(first)[0]);out.putInt("favorite_top",list.getChildAt(0).getTop()-list.getPaddingTop());}super.onSaveInstanceState(out);}
+  @Override protected void onDestroy(){metadataGeneration++;super.onDestroy();}
+  @Override public void onBackPressed(){if(selectionMode!=null){selected.clear();selectionMode.finish();return;}if(!search.isEmpty()){search="";applyRows(true,false);return;}super.onBackPressed();}
+  public boolean onCreateOptionsMenu(android.view.Menu menu){super.onCreateOptionsMenu(menu);
+--- a/src/com/umedjon/filemanager/FavoritesFileActions.java
++++ b/src/com/umedjon/filemanager/FavoritesFileActions.java
+@@ -78,6 +78,7 @@
+   if(action==3||action==4){
+    if(action==4)for(String uri:source)if(inLiveQueue(a,uri)){
+     message(a,"Сначала остановите воспроизведение выбранного трека перед перемещением.");return;}
++   if(NativeFavoriteTransfer.start(a,source,action==4))return;
+    pending=source;moving=action==4;
+    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|
+@@ -259,6 +260,8 @@
+     if(a.isFinishing()||a.isDestroyed())return;
+     if(dialog.isShowing())dialog.dismiss();
+     a.finishSelection();a.filesChanged();
++    // A successful or partial provider mutation may affect any tracked local path.
++    FolderSizes.invalidate();
+     message(a,text);
+    });
+   },"UMEDJON-favorites-files").start();
+--- /dev/null
++++ b/src/com/umedjon/filemanager/FileIntegrity.java
+@@ -0,0 +1,8 @@
++package com.umedjon.filemanager;
++import java.io.*;import java.security.MessageDigest;import java.util.Arrays;
++/** Host-testable, bounded-memory byte verification before a copy is used as a move. */
++final class FileIntegrity {
++ static byte[] digest(File file)throws Exception{MessageDigest d=MessageDigest.getInstance("SHA-256");try(InputStream in=new FileInputStream(file)){byte[] b=new byte[131072];int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();d.update(b,0,n);}}return d.digest();}
++ static boolean equal(File source,File dest)throws Exception{return source.isFile()&&dest.isFile()&&!source.getCanonicalFile().equals(dest.getCanonicalFile())&&source.length()==dest.length()&&Arrays.equals(digest(source),digest(dest));}
++ private FileIntegrity(){}
++}
+--- a/src/com/umedjon/filemanager/FolderSizes.java
++++ b/src/com/umedjon/filemanager/FolderSizes.java
+@@ -18,6 +18,7 @@
+  static final ThreadPoolExecutor workers=new ThreadPoolExecutor(2,2,30,TimeUnit.SECONDS,new ArrayBlockingQueue<Runnable>(24));
+  static final Map<String,Result> cache=Collections.synchronizedMap(new LinkedHashMap<String,Result>(64,.75f,true){protected boolean removeEldestEntry(Map.Entry<String,Result> e){return size()>256;}});
+  static final WeakHashMap<View,Task> tasks=new WeakHashMap<>();
++ static final LinkedHashSet<Task> waiting=new LinkedHashSet<>();
+  static final Set<View> listening=Collections.newSetFromMap(new WeakHashMap<View,Boolean>());
+  static final Handler main=new Handler(Looper.getMainLooper());
+  static class Result {final long bytes,at;final boolean complete;Result(long b,boolean c){bytes=b;complete=c;at=SystemClock.elapsedRealtime();}}
+@@ -44,8 +45,21 @@
+   });
+   Bridge.call(checkbox,"G0",proxy);
+  }catch(Exception e){android.util.Log.w("UMEDJON","Folder size setting unavailable",e);}}
+- public static void invalidate(){cache.clear();for(Task t:new ArrayList<>(tasks.values()))if(t.work!=null)t.work.cancel(true);tasks.clear();workers.purge();}
+- static void cancel(View row){Task old=tasks.remove(row);if(old!=null&&old.work!=null)old.work.cancel(true);}
++ public static void invalidate(){cache.clear();for(Task t:new ArrayList<>(tasks.values()))if(t.work!=null)t.work.cancel(true);tasks.clear();waiting.clear();workers.purge();}
++ public static void invalidatePaths(Collection<String> paths){
++  if(paths==null||paths.isEmpty())return;final ArrayList<String> affected=new ArrayList<>(paths);
++  main.post(()->{synchronized(cache){cache.keySet().removeIf(key->touches(key,affected));}
++   for(Map.Entry<View,Task> entry:new ArrayList<>(tasks.entrySet()))if(touches(entry.getValue().path,affected))cancel(entry.getKey());
++   // Refresh only visible rows whose cached size can have changed.
++   for(Map.Entry<View,Hooks.RowBinding> entry:new ArrayList<>(Hooks.bindings.entrySet())){
++    View row=entry.getKey();Hooks.RowBinding b=entry.getValue();if(row==null||!row.isAttachedToWindow()||b.adapter==null)continue;
++    Object adapter=b.adapter.get();if(!(adapter instanceof Adapter)||b.pos<0||b.pos>=((Adapter)adapter).getCount())continue;
++    try{Object item=((Adapter)adapter).getItem(b.pos);Object file=Bridge.call(item,"O");if(file instanceof File&&touches(((File)file).getAbsolutePath(),affected))bind(adapter,row,item);}catch(Exception ignored){}
++   }drain();
++  });
++ }
++ static boolean touches(String folder,Collection<String> paths){for(String path:paths)if(path!=null&&(folder.equals(path)||path.startsWith(folder+File.separator)||folder.startsWith(path+File.separator)))return true;return false;}
++ static void cancel(View row){Task old=tasks.remove(row);if(old!=null){waiting.remove(old);if(old.work!=null)old.work.cancel(true);workers.purge();drain();}}
+  static TextView label(View row,boolean create){View v=row.findViewWithTag(TAG);if(v instanceof TextView)return (TextView)v;if(!create)return null;
+   View box=row.findViewById(Bridge.res(row.getContext(),"id","background_layer"));if(!(box instanceof LinearLayout))box=row.findViewById(Bridge.res(row.getContext(),"id","item_container"));if(!(box instanceof LinearLayout)||((LinearLayout)box).getOrientation()!=LinearLayout.VERTICAL)return null;
+   TextView t=new TextView(row.getContext());t.setTag(TAG);t.setTextAppearance(android.R.style.TextAppearance_Small);t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);t.setFocusable(false);t.setVisibility(View.GONE);((LinearLayout)box).addView(t,new LinearLayout.LayoutParams(-1,-2));return t;
+@@ -55,13 +69,17 @@
+   if(key==null||!enabled(row.getContext(),key)||!Boolean.TRUE.equals(Bridge.call(item,"isDirectory"))){cancel(row);TextView old=label(row,false);if(old!=null)old.setVisibility(View.GONE);return;}
+   Object file=Bridge.call(item,"O");if(!(file instanceof File)){cancel(row);TextView t=label(row,true);if(t!=null){t.setText("Размер недоступен");t.setVisibility(View.VISIBLE);}return;}
+   String path=((File)file).getAbsolutePath();Task current=tasks.get(row);if(current!=null&&current.path.equals(path)&&current.scope.equals(key))return;
+-  cancel(row);TextView t=label(row,true);if(t==null)return;t.setVisibility(View.GONE);
++  cancel(row);TextView t=label(row,true);if(t==null)return;
+   Result cached=cache.get(path);if(cached!=null&&SystemClock.elapsedRealtime()-cached.at<TTL){show(row,t,cached);return;}
++  t.setVisibility(View.GONE);
+   Task task=new Task(row,path,key);tasks.put(row,task);
+   // A row can be recycled or leave the window while a scan is running.
+   if(listening.add(row)){row.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){public void onViewAttachedToWindow(View v){}public void onViewDetachedFromWindow(View v){cancel(v);workers.purge();}});}
+-  try{task.work=workers.submit(()->{Result result=compute(new File(path));if(Thread.currentThread().isInterrupted())return;main.post(()->{View v=task.row.get();if(v==null||tasks.get(v)!=task)return;tasks.remove(v);if(!enabled(v.getContext(),key))return;cache.put(path,result);TextView output=label(v,false);if(output!=null)show(v,output,result);});});}catch(RejectedExecutionException full){tasks.remove(row);}
++  enqueue(task);
++
+  }catch(Exception e){cancel(row);TextView t=label(row,false);if(t!=null)t.setVisibility(View.GONE);}}
++ static void enqueue(Task task){try{task.work=workers.submit(()->{Result result=compute(new File(task.path));main.post(()->{View v=task.row.get();if(v!=null&&tasks.get(v)==task){tasks.remove(v);if(enabled(v.getContext(),task.scope)){cache.put(task.path,result);TextView output=label(v,false);if(output!=null)show(v,output,result);}}drain();});});}catch(RejectedExecutionException full){waiting.add(task);}}
++ static void drain(){Iterator<Task> iterator=waiting.iterator();while(iterator.hasNext()){if(workers.getQueue().remainingCapacity()==0)return;Task next=iterator.next();iterator.remove();View row=next.row.get();if(row==null||tasks.get(row)!=next||!enabled(row.getContext(),next.scope)){if(row!=null&&tasks.get(row)==next)tasks.remove(row);continue;}enqueue(next);break;}}
+  static void show(View row,TextView t,Result r){String text=r.complete?"Размер: "+Formatter.formatFileSize(row.getContext(),r.bytes):"Размер недоступен";if(!text.contentEquals(t.getText()))t.setText(text);t.setVisibility(View.VISIBLE);Hooks.refreshDescription(row);}
+  static Result compute(File root){long bytes=0;boolean complete=true;Set<String> seen=new HashSet<>();ArrayDeque<File> stack=new ArrayDeque<>();try{stack.push(root.getCanonicalFile());
+   while(!stack.isEmpty()){if(Thread.currentThread().isInterrupted())return new Result(0,false);File f=stack.pop();String canonical=f.getCanonicalPath();if(!canonical.equals(f.getAbsolutePath())||!seen.add(canonical))continue;
+--- a/src/com/umedjon/filemanager/Hooks.java
++++ b/src/com/umedjon/filemanager/Hooks.java
+@@ -6,6 +6,7 @@
+  static final Set<Object> previewing=Collections.newSetFromMap(new WeakHashMap<Object,Boolean>());
+  static final Map<Object,Object> owners=new WeakHashMap<>();
+  static boolean restoring;
++ static final Set<Object> replacing=Collections.newSetFromMap(new WeakHashMap<Object,Boolean>());
+  static final Set<Object> backgrounded=Collections.newSetFromMap(new WeakHashMap<Object,Boolean>());
+  static final Map<Activity,Object> pausedOwners=new WeakHashMap<>();
+  static final Map<Object,String> savedFolder=new WeakHashMap<>();
+@@ -23,8 +24,21 @@
+   void watch(View v){if(v instanceof TextView&&!(v instanceof Button)&&observed.add((TextView)v))((TextView)v).addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){schedule();}public void afterTextChanged(android.text.Editable e){}});if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)watch(g.getChildAt(i));}}
+  }
+  static void refreshDescription(View row){RowBinding b=bindings.get(row);if(b==null)return;String description=rowDescription(row,b.title);if(!android.text.TextUtils.equals(row.getContentDescription(),description))row.setContentDescription(description);}
+- public static void background(Activity a){try{Object f=Bridge.call(a,"F1");if(f==null||list(f)==null)return;snapshot(f);if(saved.containsKey(f)){backgrounded.add(f);pausedOwners.put(a,f);savedFolder.put(f,String.valueOf(Bridge.call(f,"O3")));AbsListView l=list(f);if(l.getChildCount()>0&&l.getAdapter()!=null&&l.getFirstVisiblePosition()<l.getAdapter().getCount())anchors.put(f,new Anchor(identity(l.getAdapter().getItem(l.getFirstVisiblePosition())),l.getChildAt(0).getTop()-l.getPaddingTop()));}}catch(Exception ignored){}}
+- public static void foreground(Activity a){try{Object f=pausedOwners.remove(a);if(f!=null){Object current=Bridge.call(a,"F1");if(current==f&&Objects.equals(savedFolder.get(f),String.valueOf(Bridge.call(f,"O3"))))restore(f);else forceClear(f);}FolderSizes.invalidate();Object current=Bridge.call(a,"F1");AbsListView l=list(current);if(l!=null)l.post(()->{Adapter adapter=l.getAdapter();if(adapter!=null&&adapter.getClass().getName().equals("com.alphainventor.filemanager.widget.a"))for(int i=0;i<l.getChildCount();i++)bind(adapter,l.getChildAt(i),l.getFirstVisiblePosition()+i);});}catch(Exception ignored){}}
++ // Selection state is scoped to the actual fragment location, not row indexes.
++ static final Map<Activity,Bundle> recreated=new WeakHashMap<>();
++ static String scope(Object f){return String.valueOf(Bridge.call(Bridge.call(f,"L3"),"H"))+":"+Bridge.call(f,"J3")+":"+Bridge.call(f,"O3");}
++ static void rememberAnchor(Object f,AbsListView l){if(l.getChildCount()>0&&l.getAdapter()!=null&&l.getFirstVisiblePosition()<l.getAdapter().getCount())anchors.put(f,new Anchor(identity(l.getAdapter().getItem(l.getFirstVisiblePosition())),l.getChildAt(0).getTop()-l.getPaddingTop()));}
++ public static void background(Activity a){try{Object f=Bridge.call(a,"F1");if(f==null||list(f)==null)return;snapshot(f);if(saved.containsKey(f)){backgrounded.add(f);pausedOwners.put(a,f);rememberAnchor(f,list(f));}}catch(Exception ignored){}}
++ public static void foreground(Activity a){try{Object f=pausedOwners.remove(a);Object current=Bridge.call(a,"F1");if(f!=null&&current!=f)forceClear(f);if(current!=null)restore(current);}catch(Exception ignored){}}
++ public static void saveActivity(Activity a,Bundle state){try{Object f=Bridge.call(a,"F1");if(f==null)return;snapshot(f);Set<String> ids=saved.get(f);if(ids==null||ids.isEmpty())return;Bundle b=new Bundle();b.putString("scope",scope(f));b.putStringArrayList("ids",new ArrayList<>(ids));AbsListView l=list(f);if(l!=null)rememberAnchor(f,l);Anchor anchor=anchors.get(f);if(anchor!=null){b.putString("anchor",anchor.id);b.putInt("top",anchor.top);}state.putBundle("umedjon.selection",b);}catch(Exception e){android.util.Log.w("UMEDJON","Save selection",e);}}
++ public static void readActivity(Activity a,Bundle state){if(state!=null){Bundle b=state.getBundle("umedjon.selection");if(b!=null)recreated.put(a,b);}}
++ static void takeRecreated(Object f){try{Activity a=(Activity)Bridge.call(f,"o0");Bundle b=recreated.get(a);if(b==null||!Objects.equals(b.getString("scope"),scope(f)))return;recreated.remove(a);ArrayList<String> ids=b.getStringArrayList("ids");if(ids==null||ids.isEmpty()||saved.containsKey(f))return;saved.put(f,new HashSet<>(ids));savedFolder.put(f,scope(f));anchors.put(f,new Anchor(b.getString("anchor"),b.getInt("top")));}catch(Exception ignored){}}
++ static boolean validSaved(Object f){return saved.containsKey(f)&&Objects.equals(savedFolder.get(f),scope(f));}
++ // Called only from the native scan completion, never from explicit close/back.
++ public static void refreshClear(Object f){try{takeRecreated(f);if(validSaved(f))return; // Preserve a newer user selection on a same-location rescan.
++ if(Boolean.TRUE.equals(Bridge.call(f,"W3"))){snapshot(f);if(validSaved(f))return;}}catch(Exception ignored){}Bridge.call(f,"u3");}
++ public static void beforeReplace(Object f){try{takeRecreated(f);if(!validSaved(f))return;replacing.add(f);for(String field:new String[]{"j2","k2","Q1"}){Object a=Bridge.get(f,field);if(a instanceof ArrayAdapter)((ArrayAdapter<?>)a).setNotifyOnChange(false);}}catch(Exception e){android.util.Log.w("UMEDJON","Before list refresh",e);}}
++ public static void afterReplace(Object f){try{if(validSaved(f)){applySelection(f,Bridge.get(f,"U1")==null||!f.getClass().getName().equals("ax.g3.l0"));}}catch(Exception e){android.util.Log.w("UMEDJON","Selection refresh",e);}finally{replacing.remove(f);}}
+ 
+  static AbsListView list(Object f){if(f==null)return null;Object o=Bridge.get(f,"T1");if(!(o instanceof AbsListView))o=Bridge.get(f,"X1");return o instanceof AbsListView?(AbsListView)o:null;}
+  static Context context(Object f){Object a=Bridge.call(f,"o0");return a instanceof Context?(Context)a:(Context)Bridge.call(f,"B3");}
+@@ -111,15 +125,30 @@
+  public static void secondary(Object holder){quiet((View)Bridge.get(holder,"c"));View root=(View)Bridge.get(holder,"a");if(root!=null){View check=root.findViewById(Bridge.res(root.getContext(),"id","umedjon_selection_checkbox"));quiet(check);if(check!=null)check.setVisibility(View.GONE);}}
+  public static void selectionChanged(Object adapter){for(Object f:new ArrayList<>(saved.keySet())){AbsListView l=list(f);if(l!=null&&l.getAdapter()==adapter)owners.put(adapter,f);}Context c=((ArrayAdapter<?>)adapter).getContext();new Handler(c.getMainLooper()).post(()->{for(View l:visibleLists(adapter))for(int i=0;i<((AbsListView)l).getChildCount();i++)bind(adapter,((AbsListView)l).getChildAt(i),((AbsListView)l).getFirstVisiblePosition()+i);});}
+  static Collection<View> visibleLists(Object adapter){ArrayList<View>a=new ArrayList<>();Object f=Bridge.outer(Bridge.get(adapter,"s0"));AbsListView l=list(f);if(l!=null)a.add(l);return a;}
+- public static void snapshot(Object f){AbsListView l=list(f);if(l==null)return;Set<String>s=new HashSet<>();Adapter a=l.getAdapter();if(a==null)return;android.util.SparseBooleanArray checked=l.getCheckedItemPositions();if(checked!=null)for(int n=0;n<checked.size();n++){int i=checked.keyAt(n);if(checked.valueAt(n)&&i>=0&&i<a.getCount())s.add(String.valueOf(Bridge.call(a.getItem(i),"R")));}if(!s.isEmpty())saved.put(f,s);else if(!backgrounded.contains(f))saved.remove(f);}
++ public static void snapshot(Object f){AbsListView l=list(f);if(l==null)return;Set<String>s=checkedIds(l);if(!s.isEmpty()){saved.put(f,s);savedFolder.put(f,scope(f));}else if(!backgrounded.contains(f)&&!previewing.contains(f)){saved.remove(f);savedFolder.remove(f);}}
++ static Set<String> checkedIds(AbsListView l){Set<String>s=new HashSet<>();Adapter a=l.getAdapter();if(a==null)return s;android.util.SparseBooleanArray checked=l.getCheckedItemPositions();if(checked!=null)for(int n=0;n<checked.size();n++){int i=checked.keyAt(n);if(checked.valueAt(n)&&i>=0&&i<a.getCount()){String key=identity(a.getItem(i));if(key!=null)s.add(key);}}return s;}
+  static void beginPreview(Object f){snapshot(f);if(saved.containsKey(f))previewing.add(f);}
+- public static void clear(Object f){if(!restoring&&!previewing.contains(f)&&!backgrounded.contains(f))saved.remove(f);}
+- public static void forceClear(Object f){if(!restoring){previewing.remove(f);backgrounded.remove(f);saved.remove(f);savedFolder.remove(f);anchors.remove(f);}}
+- public static void selectionInput(Object f){forceClear(f);}
+- public static void restore(Object f){restore(f,0);}
+- static void restore(Object f,int attempt){Set<String>s=saved.get(f);AbsListView l=list(f);if(s==null||l==null)return;l.postDelayed(()->{if(saved.get(f)!=s)return;if(l.getAdapter()==null||l.getAdapter().getCount()==0){if(attempt<12)restore(f,attempt+1);else forceClear(f);return;}restoring=true;try{for(int i=0;i<l.getAdapter().getCount();i++){boolean checked=s.contains(String.valueOf(Bridge.call(l.getAdapter().getItem(i),"R")));if(l.isItemChecked(i)!=checked)l.setItemChecked(i,checked);}Anchor anchor=anchors.get(f);if(anchor!=null&&anchor.id!=null){for(int i=0;i<l.getAdapter().getCount();i++)if(anchor.id.equals(identity(l.getAdapter().getItem(i)))){if(l.getFirstVisiblePosition()!=i){if(l instanceof ListView)((ListView)l).setSelectionFromTop(i,anchor.top);else l.setSelection(i);}break;}}}finally{restoring=false;saved.remove(f);previewing.remove(f);backgrounded.remove(f);savedFolder.remove(f);anchors.remove(f);}},attempt==0?250:300);}
++ public static void clear(Object f){if(!restoring&&!previewing.contains(f)&&!backgrounded.contains(f))forceClear(f);}
++ public static void forceClear(Object f){if(!restoring){previewing.remove(f);backgrounded.remove(f);saved.remove(f);savedFolder.remove(f);anchors.remove(f);try{Activity a=(Activity)Bridge.call(f,"o0");recreated.remove(a);}catch(Exception ignored){}}}
++ public static void selectionInput(Object f){if(!restoring&&!replacing.contains(f)&&!pausedOwners.containsValue(f))forceClear(f);}
++ public static void modeEnded(Object f){if(!restoring&&!replacing.contains(f)&&!pausedOwners.containsValue(f)&&!previewing.contains(f))forceClear(f);}
++ public static void restore(Object f){try{takeRecreated(f);if(!validSaved(f))return;AbsListView l=list(f);if(l==null||l.getAdapter()==null||l.getAdapter().getCount()==0)return; // A real scan callback restores new data, not a timer.
++  // Preserve the current ActionMode when all checks already match. Do not consume
++  // the background snapshot before a pending asynchronous scan completes.
++  if(backgrounded.contains(f)&&checkedIds(l).equals(saved.get(f)))return;
++  applySelection(f,!backgrounded.contains(f));
++ }catch(Exception e){android.util.Log.w("UMEDJON","Restore selection",e);}}
++ static void applySelection(Object f,boolean complete){Set<String>s=saved.get(f);AbsListView l=list(f);if(s==null||l==null||l.getAdapter()==null||!validSaved(f))return;Adapter a=l.getAdapter();
++  ArrayList<Integer> wanted=new ArrayList<>();int anchorPosition=-1;Anchor anchor=anchors.get(f);for(int i=0;i<a.getCount();i++){String id=identity(a.getItem(i));if(id==null)continue;if(s.contains(id))wanted.add(i);if(anchor!=null&&id.equals(anchor.id))anchorPosition=i;}
++  android.util.SparseBooleanArray old=l.getCheckedItemPositions();boolean same=l.getCheckedItemCount()==wanted.size();if(same)for(int i:wanted)if(!l.isItemChecked(i)){same=false;break;}
++  restoring=true;try{if(!same){if(wanted.isEmpty()){if(complete)Bridge.call(f,"u3");}else{ // Do not finish ActionMode just to rebind the same files.
++    l.clearChoices();for(int i:wanted)l.setItemChecked(i,true);Bridge.call(f,"U3");}}
++   if(anchorPosition>=0&&l.getFirstVisiblePosition()!=anchorPosition)l.setSelectionFromTop(anchorPosition,anchor.top);
++  }finally{restoring=false;if(complete)forceClear(f);}
++ }
+  public static boolean retainAction(int id){return id==2131361932||id==2131361940||id==2131361941||id==2131361942||id==2131362529;}
+  public static void menuAction(Object f,int id){if(retainAction(id))snapshot(f);else forceClear(f);}
++ public static void manualRefresh(Object f,int id){if(id!=0x7f0a02e3)return;try{Object dir=Bridge.get(f,"o2");Object path=dir==null?null:Bridge.call(dir,"O");if(path instanceof java.io.File)FolderSizes.invalidatePaths(Collections.singleton(((java.io.File)path).getAbsolutePath()));else FolderSizes.invalidate();}catch(Exception ignored){}}
+  public static void deleted(Object f,Object status,Object paths){if("SUCCESS".equals(String.valueOf(status))){FolderSizes.invalidate();forceClear(f);Bridge.call(f,"u3");}else restore(f);}
+  public static boolean pdf(Object f,Object file){try{if("json".equalsIgnoreCase(String.valueOf(Bridge.call(file,"A")))){java.io.File text=(java.io.File)Bridge.call(file,"O");if(text!=null&&text.isFile()){Intent intent=(Intent)Bridge.stat("ax.f3.u","g",context(f),text.getAbsolutePath());intent.putExtra("read_only",false);context(f).startActivity(intent);return true;}}if(!Settings.pdfEnabled(context(f)))return false;if(!"pdf".equalsIgnoreCase(String.valueOf(Bridge.call(file,"A"))))return false;java.io.File p=(java.io.File)Bridge.call(file,"O");if(!p.isFile())return false;context(f).startActivity(new Intent(context(f),PdfActivity.class).putExtra("umedjon.local_path",p.getAbsolutePath()));return true;}catch(Throwable e){android.util.Log.e("UMEDJON","PDF dispatch",e);return false;}}
+  public static void textMenu(Activity a,Menu menu){if(menu.findItem(COPY)!=null)return;menu.add(0,COPY,0,"Копировать все").setIcon(Bridge.res(a,"drawable","ic_content_copy")).setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_IF_ROOM).setOnMenuItemClickListener(m->{try{StringBuilder text=new StringBuilder();Object chunks=Bridge.get(a,"p0");String sep=String.valueOf(Bridge.get(a,"r0"));if(sep.equals("null"))sep="\n";boolean first=true;for(Object chunk:(List<?>)chunks){if(!first)text.append(sep);first=false;text.append(Bridge.get(chunk,"a"));}((ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(a.getTitle(),text));Toast.makeText(a,"Весь текст скопирован",0).show();}catch(Throwable e){Bridge.error(a,e);}return true;});}
+--- /dev/null
++++ b/src/com/umedjon/filemanager/NativeFavoriteTransfer.java
+@@ -0,0 +1,73 @@
++package com.umedjon.filemanager;
++
++import android.content.*;
++import android.net.Uri;
++import android.os.*;
++import android.widget.Toast;
++import java.io.File;
++import java.util.*;
++import java.util.concurrent.atomic.AtomicBoolean;
++
++/** Same stock clipboard and paste workflow used by E.w7; no copying in this bridge. */
++public final class NativeFavoriteTransfer {
++ static boolean start(FavoritesActivity a, List<String> sources, boolean move){
++  File root=Environment.getExternalStorageDirectory();
++  ArrayList<Object> items=new ArrayList<>();Object manager=null;File common=null;
++  try{
++   root=root.getCanonicalFile();String prefix=root.getPath()+File.separator;
++   for(String raw:sources){
++    if(!FavoritesFileActions.local(raw))return false;
++    File file=new File(Uri.parse(raw).getPath()).getCanonicalFile();
++    if(!file.getPath().startsWith(prefix)||!file.isFile()||!file.canRead())return false;
++    Object m=Bridge.stat("ax.f3.v","f",file);if(m==null)return false;
++    if(manager==null)manager=m;else if(!Objects.equals(Bridge.call(manager,"B"),Bridge.call(m,"B")))return false;
++    Object item=Bridge.call(manager,"a1",file.getPath());Object physical=Bridge.call(item,"O");
++    if(!(physical instanceof File)||!file.equals(((File)physical).getCanonicalFile()))return false;
++    items.add(item);if(common==null)common=file.getParentFile();else while(common!=null&&!file.getPath().startsWith(common.getPath()+File.separator))common=common.getParentFile();
++   }
++   if(items.isEmpty()||common==null||manager==null)return false;
++   Object parent=Bridge.call(manager,"a1",common.getPath());
++   if(!Boolean.TRUE.equals(Bridge.call(parent,"isDirectory")))return false;
++   // Native engine owns conflicts, progress, cancel and actual writes.
++   Object clipboard=Bridge.stat("ax.Z2.c","q");
++   String folder=new Uri.Builder().scheme("main").authority("0").path(common.getPath()).build().toString();
++   Intent intent=new Intent().setClassName(a,"com.alphainventor.filemanager.activity.MainActivity")
++     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP)
++     .putExtra("umedjon.favorite.folder",folder).putExtra("umedjon.favorite.transfer",true);
++   Bridge.call(clipboard,"m",manager,parent,items,move);
++   try{a.startActivity(intent);}catch(RuntimeException failed){Bridge.call(clipboard,"l");throw failed;}
++   a.finishSelection();
++   Toast.makeText(a,"Выберите папку назначения и нажмите «Вставить»",Toast.LENGTH_LONG).show();
++   return true;
++  }catch(Exception failure){android.util.Log.w("UMEDJON","Native transfer unavailable",failure);FavoritesFileActions.message(a,"Не удалось открыть штатное перемещение. Файлы не изменены.");return true;}
++ }
++ static final Map<Object,Map<String,String>> moved=Collections.synchronizedMap(new WeakHashMap<Object,Map<String,String>>());
++ static File physical(Object item){try{Object f=Bridge.call(item,"O");return f instanceof File?(File)f:null;}catch(Exception ignored){return null;}}
++ static void remember(Object op,String old,String next){synchronized(moved){Map<String,String> m=moved.get(op);if(m==null){m=new LinkedHashMap<>();moved.put(op,m);}m.put(old,next);}}
++ // The stock copy worker calls this before adding the source to its deletion set.
++ // A copied favorite is never eligible for deletion if bytes cannot be verified.
++ public static boolean verifiedCopy(Object op,Object source,Object destination){
++  if(!Boolean.TRUE.equals(Bridge.get(op,"c0")))return true;
++  File src=physical(source),dst=physical(destination);if(src==null||!src.isFile())return true;
++  String old=Uri.fromFile(src).toString();
++  try{Context context=(Context)Bridge.call(op,"r");try(FavoriteStore db=new FavoriteStore(context)){if(!db.contains(old))return true;}
++   if(FavoritesFileActions.inLiveQueue(context,old)||dst==null||!FileIntegrity.equal(src,dst))return false;
++   remember(op,old,Uri.fromFile(dst).toString());return true;
++  }catch(Exception e){android.util.Log.w("UMEDJON","Favorite move verification failed",e);return false;}
++ }
++ // Direct native rename/move has already succeeded; capture its actual target.
++ public static void directMoved(Object op,Object source,Object destination){try{if(!Boolean.TRUE.equals(Bridge.get(op,"c0")))return;File src=physical(source),dst=physical(destination);if(src==null||dst==null||src.exists()||!dst.isFile())return;String old=Uri.fromFile(src).toString();Context c=(Context)Bridge.call(op,"r");try(FavoriteStore db=new FavoriteStore(c)){if(db.contains(old))remember(op,old,Uri.fromFile(dst).toString());}}catch(Exception e){android.util.Log.w("UMEDJON","Native move record",e);}}
++ static void relink(Object operation){Map<String,String> records=moved.remove(operation);if(records==null||records.isEmpty())return;Context c=((Context)Bridge.call(operation,"r")).getApplicationContext();FingerprintWorker.queue.execute(()->{
++  for(Map.Entry<String,String> pair:records.entrySet())try{File before=new File(Uri.parse(pair.getKey()).getPath()),after=new File(Uri.parse(pair.getValue()).getPath());if(before.exists()||!after.isFile()||FavoritesFileActions.inLiveQueue(c,pair.getKey()))continue;try(FavoriteStore db=new FavoriteStore(c)){if(!db.contains(pair.getKey())||db.contains(pair.getValue()))continue;}
++   FavoritesFileActions.relocate(c,pair.getKey(),pair.getValue(),Uri.fromFile(after.getParentFile()).toString());
++  }catch(Exception e){android.util.Log.w("UMEDJON","Favorite native move relink",e);}
++ });}
++ /** Native transfer completion, including ordinary folders. Invalidate only touched directories. */
++ public static void completed(Object operation){try{
++  ArrayList<String> paths=new ArrayList<>();Object dest=Bridge.get(operation,"H");
++  Object target=dest==null?null:Bridge.call(dest,"O");if(target instanceof File)paths.add(((File)target).getAbsolutePath());
++  Object list=Bridge.get(operation,"w");if(list instanceof List)for(Object item:(List<?>)list){Object p=Bridge.call(item,"O");if(p instanceof File)paths.add(((File)p).getAbsolutePath());}
++  FolderSizes.invalidatePaths(paths);relink(operation);
++ }catch(Exception e){android.util.Log.w("UMEDJON","Transfer invalidation",e);}}
++ private NativeFavoriteTransfer(){}
++}
+--- a/src/com/umedjon/filemanager/Navigation.java
++++ b/src/com/umedjon/filemanager/Navigation.java
+@@ -6,8 +6,9 @@
+   if(intent!=null&&intent.hasExtra("umedjon.favorite.folder")){
+    String folder=intent.getStringExtra("umedjon.favorite.folder");
+    String uri=intent.getStringExtra("umedjon.favorite.file_uri");
+-   intent.removeExtra("umedjon.favorite.folder");intent.removeExtra("umedjon.favorite.file_uri");
+-   try{Bridge.call(a,"p2",folder,(Runnable)()->focusFile(a,uri,0));}
++   boolean transfer=intent.getBooleanExtra("umedjon.favorite.transfer",false);
++   intent.removeExtra("umedjon.favorite.folder");intent.removeExtra("umedjon.favorite.file_uri");intent.removeExtra("umedjon.favorite.transfer");
++   try{if(transfer)Bridge.call(a,"p2",folder,(Runnable)()->{try{Object f=Bridge.call(a,"F1");Bridge.call(f,"V3");Bridge.call(f,"r4",true);}catch(Exception e){Bridge.error(a,e);}});else Bridge.call(a,"p2",folder,(Runnable)()->focusFile(a,uri,0));}
+    catch(Throwable e){Bridge.error(a,e);}return true;
+   }
+   if(intent==null||!ACTION.equals(intent.getAction()))return false;try{
+--- a/tests/release1910/check.py
++++ b/tests/release1910/check.py
+@@ -14,8 +14,8 @@
+ class FavoritesFiles1910(unittest.TestCase):
+  def test_version_and_original_signature_guard(self):
+   conf=(ROOT/'apk/apktool.yml').read_text()
+-  self.assertIn("versionCode: '2103112'",conf)
+-  self.assertIn('versionName: 19.11',conf)
++  self.assertIn("versionCode: '2103113'",conf)
++  self.assertIn('versionName: 19.12',conf)
+   self.assertIn('6259589d30dcf7fb984b1f973ed50c7e2a32372a0eb05c13efaa2cbac554a899',(ROOT/'scripts/build.py').read_text())
+  def test_selection_never_calls_play_on_long_press(self):
+   self.assertIn('v.setOnItemLongClickListener',F)
+--- a/tests/release1911/check.py
++++ b/tests/release1911/check.py
+@@ -5,7 +5,7 @@
+ def text(file):return file.read_text()
+ class Release1911(unittest.TestCase):
+  def test_version_and_workflow(self):
+-  self.assertIn("versionCode: '2103112'",text(APK/'apktool.yml'))
++  self.assertIn("versionCode: '2103113'",text(APK/'apktool.yml'))
+   w=text(ROOT/'.github/workflows/build-release.yml')
+   self.assertIn('patches/v19.10.patch',w);self.assertIn('patches/v19.11.patch',w)
+   self.assertNotIn('reactivecircus/android-emulator-runner',w);self.assertIn('--draft',w)
+@@ -31,7 +31,7 @@
+  def test_background_selection_and_explicit_cancel(self):
+   h=text(J/'Hooks.java');a=text(APK/'smali/com/alphainventor/filemanager/activity/MainActivity.smali');f=text(J/'FavoritesActivity.java')
+   for x in ('Hooks;->background','Hooks;->foreground'):self.assertIn(x,a)
+-  for x in ('backgrounded.contains(f)','savedFolder','anchors','getCheckedItemPositions','saved.get(f)!=s','forceClear','identity(l.getAdapter().getItem(i))'):self.assertIn(x,h)
++  for x in ('backgrounded.contains(f)','savedFolder','anchors','getCheckedItemPositions','validSaved(f)','forceClear','identity(a.getItem(i))'):self.assertIn(x,h)
+   self.assertIn('out.putStringArrayList("favorite_selection"',f);self.assertIn('selected.clear();selectionMode.finish();return;',f)
+  def test_folder_size_settings_and_nonblocking_worker(self):
+   f=text(J/'FolderSizes.java');v=text(APK/'res/xml/location_settings.xml');smali=text(APK/'smali/ax/g3/T.smali')
+--- /dev/null
++++ b/tests/release1912/IntegrityCheck.java
+@@ -0,0 +1,8 @@
++package com.umedjon.filemanager;
++import java.io.*;import java.nio.file.*;
++public class IntegrityCheck {public static void main(String[] args)throws Exception{
++ Path dir=Files.createTempDirectory("umedjon-check-");File a=dir.resolve("a").toFile(),b=dir.resolve("b").toFile();try{
++ Files.write(a.toPath(),new byte[]{1,2,3,4});Files.write(b.toPath(),new byte[]{1,2,3,4});if(!FileIntegrity.equal(a,b))throw new AssertionError("identical copy");
++ Files.write(b.toPath(),new byte[]{1,2,3,5});if(FileIntegrity.equal(a,b))throw new AssertionError("same size, changed content");
++ if(FileIntegrity.equal(a,a))throw new AssertionError("same path");Files.delete(b.toPath());if(FileIntegrity.equal(a,b))throw new AssertionError("missing target");
++ }finally{Files.deleteIfExists(a.toPath());Files.deleteIfExists(b.toPath());Files.delete(dir);}System.out.println("FileIntegrity: 4 cases passed");}}
+--- /dev/null
++++ b/tests/release1912/check.py
+@@ -0,0 +1,21 @@
++"""Host checks only: native Android callbacks and real screen readers need a device."""
++import pathlib,unittest,subprocess,tempfile
++R=pathlib.Path(__file__).resolve().parents[2];J=R/'src/com/umedjon/filemanager';A=R/'apk/smali/ax/g3'
++def s(p):return p.read_text()
++class Release1912(unittest.TestCase):
++ def test_selection_scan_both_edges(self):
++  h=s(J/'Hooks.java');scan=s(A/'E$q0.smali');self.assertEqual(scan.count('Hooks;->refreshClear'),2);self.assertIn('Hooks;->beforeReplace',s(A/'E.smali'));self.assertIn('Hooks;->afterReplace',s(A/'E.smali'));self.assertNotIn('postDelayed',h[h.index('public static void restore('):h.index('public static boolean retainAction')]);self.assertIn('checkedIds(l).equals(saved.get(f))',h)
++ def test_activity_bundle_and_cancellation(self):
++  h=s(J/'Hooks.java');self.assertIn('state.putBundle("umedjon.selection",b)',h);self.assertIn('getStringArrayList("ids")',h);self.assertIn('Objects.equals(b.getString("scope"),scope(f))',h);self.assertIn('Hooks;->modeEnded',s(A/'E$b.smali'));self.assertIn('Hooks;->selectionInput',s(A/'E$b.smali'))
++ def test_hidden_selection_filter(self):
++  f=s(J/'FavoritesActivity.java');self.assertIn('tracks=latest;selected.retainAll(idsOf(tracks))',f);self.assertIn('void execute(int action){selected.retainAll(idsOf(tracks))',f);self.assertIn('favorite_anchor',f);self.assertIn('findViewWithTag(Integer.valueOf(Hooks.OPEN))',f)
++ def test_native_transfer_and_guard(self):
++  n=s(J/'NativeFavoriteTransfer.java');f=s(J/'FavoritesFileActions.java');worker=s(R/'apk/smali/ax/Z2/e$j.smali');self.assertIn('Bridge.call(clipboard,"m",manager,parent,items,move)',n);self.assertLess(f.index('NativeFavoriteTransfer.start'),f.index('Intent.ACTION_OPEN_DOCUMENT_TREE'));self.assertIn('FileIntegrity.equal(src,dst)',n);self.assertIn('NativeFavoriteTransfer;->verifiedCopy',worker);self.assertIn('Favorite copy verification failed; original retained',worker);self.assertIn('before.exists()||!after.isFile()',n);self.assertIn('FavoritesFileActions.relocate',n)
++ def test_integrity_real_bytes(self):
++  with tempfile.TemporaryDirectory() as tmp:
++   subprocess.run(['javac','-d',tmp,str(J/'FileIntegrity.java'),str(pathlib.Path(__file__).with_name('IntegrityCheck.java'))],check=True,capture_output=True)
++   out=subprocess.check_output(['java','-cp',tmp,'com.umedjon.filemanager.IntegrityCheck'],text=True);self.assertIn('4 cases passed',out)
++ def test_folder_queue_and_cache(self):
++  f=s(J/'FolderSizes.java');h=s(J/'Hooks.java');self.assertIn('waiting.add(task)',f);self.assertIn('drain();',f);self.assertIn('invalidatePaths',f);self.assertIn('path.startsWith(folder+File.separator)',f);self.assertNotIn('FolderSizes.invalidate()',h[h.index('public static void foreground'):h.index('public static void saveActivity')])
++ def test_no_emulator_and_matching_artifacts(self):
++  w=s(R/'.github/workflows/build-release.yml');self.assertNotIn('android-emulator-runner',w);self.assertIn("asset['digest']==digest",w);self.assertIn('19.12-public-source',w);self.assertIn('--draft',w)
+--- a/tests/release195/check.py
++++ b/tests/release195/check.py
+@@ -10,8 +10,8 @@
+ class Release195(unittest.TestCase):
+     def test_version(self):
+         conf=(ROOT/'apk/apktool.yml').read_text()
+-        self.assertIn("versionCode: '2103112'",conf)
+-        self.assertIn('versionName: 19.11',conf)
++        self.assertIn("versionCode: '2103113'",conf)
++        self.assertIn('versionName: 19.12',conf)
+     def test_pdf_editor_integrated_save(self):
+         content=read('PdfEditorActivity.java')
+         self.assertNotIn('ACTION_CREATE_DOCUMENT',content)
+--- a/tests/release196/check.py
++++ b/tests/release196/check.py
+@@ -9,8 +9,8 @@
+ class Release196(unittest.TestCase):
+     def test_version_increments_from_public_195(self):
+         config = (ROOT / 'apk/apktool.yml').read_text()
+-        self.assertIn("versionCode: '2103112'", config)
+-        self.assertIn('versionName: 19.11', config)
++        self.assertIn("versionCode: '2103113'", config)
++        self.assertIn('versionName: 19.12', config)
+ 
+     def test_dialog_dismisses_only_after_successful_launch(self):
+         source = (SRC / 'PhotoPdfProgressDialog.java').read_text()
+--- a/tests/release197/check.py
++++ b/tests/release197/check.py
+@@ -11,8 +11,8 @@
+ class Favorites197(unittest.TestCase):
+     def test_version(self):
+         data=(ROOT/"apk/apktool.yml").read_text()
+-        self.assertIn("versionCode: '2103112'",data)
+-        self.assertIn("versionName: 19.11",data)
++        self.assertIn("versionCode: '2103113'",data)
++        self.assertIn("versionName: 19.12",data)
+ 
+     def test_real_identity_not_title(self):
+         self.assertIn('sameSource(currentSource,track[0])',SOURCE)
+--- a/tests/release198/check.py
++++ b/tests/release198/check.py
+@@ -11,8 +11,8 @@
+ class Widget198(unittest.TestCase):
+  def test_version_and_signer_gate(self):
+   version=(ROOT/'apk/apktool.yml').read_text()
+-  self.assertIn("versionCode: '2103112'",version)
+-  self.assertIn('versionName: 19.11',version)
++  self.assertIn("versionCode: '2103113'",version)
++  self.assertIn('versionName: 19.12',version)
+   self.assertIn('6259589d30dcf7fb984b1f973ed50c7e2a32372a0eb05c13efaa2cbac554a899',SCRIPT)
+ 
+  def test_widget_art_opens_original_source_without_fullscreen_override(self):
+--- a/tests/release199/check.py
++++ b/tests/release199/check.py
+@@ -43,8 +43,8 @@
+   workflow=read('.github/workflows/build-release.yml')
+   script=read('scripts/emulator-test-199.sh')
+   config=read('apk/apktool.yml')
+-  self.assertIn("versionCode: '2103112'",config)
+-  self.assertIn('versionName: 19.11',config)
++  self.assertIn("versionCode: '2103113'",config)
++  self.assertIn('versionName: 19.12',config)
+   self.assertIn('python3 -m unittest discover -s tests/release1910',workflow)
+   self.assertNotIn('reactivecircus/android-emulator-runner',workflow)
+   self.assertIn('runs-on: ubuntu-24.04',workflow)
