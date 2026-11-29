@@ -1,0 +1,1 @@
+Build 19.14 (2103115), verify signed APK and exact source archive; create unpublished draft for manual acceptance only. No emulator.
