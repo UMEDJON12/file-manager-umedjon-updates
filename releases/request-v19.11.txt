@@ -1,0 +1,1 @@
+Build and sign version 19.11, run static regression checks and create draft release. Do not publish. Android Emulator disabled at owner's request.
