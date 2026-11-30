@@ -1,4 +1,4 @@
-name: Fetch 19.20 archive sources and licenses (no release)
+name: Obtain 19.20 native binding sources (no release)
 on:
   push:
     branches: [work/19.20-archive-dependencies]
@@ -8,28 +8,23 @@ permissions:
 jobs:
   sources:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 8
     steps:
-      - name: Download upstream source distributions
+      - name: Download exact upstream tagged binding source
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p sources
+          mkdir sources
           cd sources
-          base=https://repo.maven.apache.org/maven2
-          fetch() {
-            rel="$1"
-            name="${rel##*/}"
-            curl --fail --retry 2 --silent --show-error --location "$base/$rel" -o "$name"
-            curl --fail --retry 2 --silent --show-error --location "$base/$rel.sha1" -o "$name.sha1"
-            printf '%s  %s\n' "$(cut -d' ' -f1 "$name.sha1")" "$name" | sha1sum -c -
-          }
-          fetch net/lingala/zip4j/zip4j/2.11.6/zip4j-2.11.6-sources.jar
-          fetch net/lingala/zip4j/zip4j/2.11.6/zip4j-2.11.6.pom
-          fetch me/zhanghai/android/libarchive/library/1.1.6/library-1.1.6-sources.jar
-          sha256sum *.jar *.pom > SHA256SUMS
+          base=https://raw.githubusercontent.com/zhanghai/libarchive-android/d3ee9c472173fcaf28e737f59dd34ef6cf3d1c88
+          curl --fail --retry 2 --silent --show-error --location "$base/library/src/main/jni/archive-jni.c" -o archive-jni.c
+          curl --fail --retry 2 --silent --show-error --location "$base/LICENSE" -o LICENSE
+          curl --fail --retry 2 --silent --show-error --location "$base/third_party/libarchive/LICENSE" -o LIBARCHIVE-LICENSE
+          curl --fail --retry 2 --silent --show-error --location "$base/library/CMakeLists.txt" -o CMakeLists.txt
+          printf '%s\n' d3ee9c472173fcaf28e737f59dd34ef6cf3d1c88 > UPSTREAM-COMMIT
+          sha256sum archive-jni.c LICENSE LIBARCHIVE-LICENSE CMakeLists.txt UPSTREAM-COMMIT > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Archive-Sources-19.20
+          name: Native-Binding-Source-19.20
           path: sources/
           retention-days: 3
