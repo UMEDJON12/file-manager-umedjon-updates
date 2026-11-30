@@ -1,0 +1,37 @@
+name: Compile atomic archive name operations 19.20 (development only)
+on:
+  push:
+    branches: [work/19.20-archive-dependencies]
+    paths: ['.github/workflows/atomic-file-19.20.yml','research/19.20/atomic-file.c']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Compile original helper for Android API21
+        shell: bash
+        run: |
+          set -eu
+          sdkmanager 'ndk;28.1.13356709' >/dev/null
+          echo '3c0d9bf66324b5ed3a5de626d1e9256d0c0d6dbabf2cfc6e7825a4482624c41e  research/19.20/atomic-file.c' | sha256sum -c -
+          NDK="$ANDROID_HOME/ndk/28.1.13356709/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          for spec in 'arm64-v8a:aarch64-linux-android' 'armeabi-v7a:armv7a-linux-androideabi' 'x86:i686-linux-android' 'x86_64:x86_64-linux-android'; do
+            abi="${spec%%:*}"
+            triple="${spec##*:}"
+            mkdir -p "output/$abi"
+            "$NDK/${triple}21-clang" -shared -fPIC -Wall -Wextra -Werror -O2 -Wl,-z,max-page-size=16384 research/19.20/atomic-file.c -o "output/$abi/libumedjon_atomic.so"
+            "$NDK/llvm-readelf" -h -l -d "output/$abi/libumedjon_atomic.so" > "output/$abi/ELF.txt"
+          done
+          cd output
+          sha256sum */libumedjon_atomic.so > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atomic-archive-names-19.20
+          path: output/
+          retention-days: 7
