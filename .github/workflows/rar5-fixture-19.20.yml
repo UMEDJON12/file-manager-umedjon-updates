@@ -1,0 +1,32 @@
+name: Generate independent encrypted RAR5 test volumes (19.20 tests only)
+on:
+  push:
+    branches: [work/19.20-archive-dependencies]
+    paths: ['.github/workflows/rar5-fixture-19.20.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Create synthetic test data with official RAR trial (not redistributed)
+        shell: bash
+        run: |
+          set -eu
+          curl --fail --location --retry 2 -o tool.tar.gz https://www.rarlab.com/rar/rarlinux-x64-723.tar.gz
+          sha256sum tool.tar.gz
+          tar -xzf tool.tar.gz
+          mkdir fixture
+          python3 -c 'import random; from pathlib import Path; Path("fixture/payload.bin").write_bytes(random.Random(17291).randbytes(180000))'
+          cd fixture
+          ../rar/rar a -ma5 -m0 -v64k -hpFixture-Only-19.20 -ep1 encrypted-multi.rar payload.bin
+          ../rar/rar t -pFixture-Only-19.20 encrypted-multi.part1.rar
+          sha256sum payload.bin encrypted-multi*.rar > SHA256SUMS
+          rm payload.bin
+          printf 'Synthetic RAR5 encrypted volumes generated using official RAR Linux 7.23 evaluation, no tool binaries redistributed. Test-only password: Fixture-Only-19.20\n' > README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-rar5-test-fixture
+          path: fixture/
+          retention-days: 7
