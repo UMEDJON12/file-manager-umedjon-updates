@@ -1,0 +1,37 @@
+name: Atomic exchange helper for 19.20 (development only)
+on:
+  push:
+    branches: [work/19.20-archive-dependencies]
+    paths: ['research/19.20/atomic_exchange.c','.github/workflows/atomic-exchange-19.20.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Compile JNI helper for four ABI at API21
+        run: |
+          set -eu
+          echo 'e2de1389300f410438d8ba307aa7544cfa2c5db758a1091c7ab08aa8b10f4c5b  research/19.20/atomic_exchange.c' | sha256sum -c -
+          sdkmanager 'ndk;28.1.13356709' >/dev/null
+          NDK="$ANDROID_HOME/ndk/28.1.13356709/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          mkdir -p output
+          for entry in arm64-v8a:aarch64-linux-android armeabi-v7a:armv7a-linux-androideabi x86:i686-linux-android x86_64:x86_64-linux-android; do
+            abi="${entry%%:*}"
+            triple="${entry#*:}"
+            mkdir "output/$abi"
+            "$NDK/${triple}21-clang" -O2 -Wall -Wextra -Werror -shared -fPIC -Wl,-z,max-page-size=16384 -o "output/$abi/libumedjonatomic.so" research/19.20/atomic_exchange.c
+            "$NDK/llvm-readelf" -h -l -d "output/$abi/libumedjonatomic.so" > "output/$abi/ELF.txt"
+          done
+          cd output
+          sha256sum */libumedjonatomic.so > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atomic-Exchange-19.20
+          path: output/
+          retention-days: 7
