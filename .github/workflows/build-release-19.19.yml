@@ -1,0 +1,228 @@
+name: Build, verify and draft UMEDJON 19.19
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'releases/request-v19.19.txt'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - name: Checkout workflow repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Android build tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install APK inspection tools
+        run: sdkmanager 'build-tools;35.0.0'
+
+      - name: Restore verified 19.5 sources and apply the 19.6–19.19 patches
+        run: |
+          set -euo pipefail
+          test -d sources/v19.5
+          test -f sources/v19.5/SHA256SUMS
+          test -f patches/v19.6.patch
+          test -f patches/v19.7.patch
+          test -f patches/v19.8.patch
+          test -f patches/v19.9.patch
+          test -f patches/v19.10.patch
+          test -f patches/v19.11.patch
+          test -f patches/v19.12.patch
+          test -f patches/v19.13.patch
+          test -f patches/v19.14.patch
+          test -f patches/v19.15.patch
+          test -f patches/v19.16.patch
+          test -f patches/v19.17.patch
+          test -f patches/v19.18.patch
+          test -f patches/v19.19.patch
+          (cd sources/v19.5 && sha256sum -c SHA256SUMS)
+          cat sources/v19.5/source.part-* > "$RUNNER_TEMP/File-Manager-UMEDJON-19.5-Source.zip"
+          unzip -tq "$RUNNER_TEMP/File-Manager-UMEDJON-19.5-Source.zip"
+          unzip -q "$RUNNER_TEMP/File-Manager-UMEDJON-19.5-Source.zip" -d "$RUNNER_TEMP/project"
+          test -f "$RUNNER_TEMP/project/UMEDJON-Source/scripts/build.py"
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.6.patch")
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.7.patch")
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.8.patch")
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.9.patch")
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.10.patch")
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.11.patch")
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.12.patch")
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.13.patch")
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.14.patch")
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.15.patch")
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.16.patch")
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.17.patch")
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.18.patch")
+          (cd "$RUNNER_TEMP/project/UMEDJON-Source" && patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/v19.19.patch")
+          test ! -e "$RUNNER_TEMP/project/UMEDJON-Source/keys/signing.json"
+          test ! -e "$RUNNER_TEMP/project/UMEDJON-Source/keys/umedjon.jks"
+
+      - name: Run release checks from restored sources
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/project/UMEDJON-Source"
+          python3 -m unittest discover -s tests/release194 -p check.py -v
+          python3 -m unittest discover -s tests/release195 -p check.py -v
+          python3 -m unittest discover -s tests/release196 -p check.py -v
+          python3 -m unittest discover -s tests/release197 -p check.py -v
+          python3 -m unittest discover -s tests/release198 -p check.py -v
+          python3 -m unittest discover -s tests/release199 -p check.py -v
+          python3 -m unittest discover -s tests/release1910 -p check.py -v
+          python3 -m unittest discover -s tests/release1911 -p check.py -v
+          python3 -m unittest discover -s tests/release1912 -p check.py -v
+          python3 -m unittest discover -s tests/release1913 -p check.py -v
+          python3 -m unittest discover -s tests/release1914 -p check.py -v
+          python3 -m unittest discover -s tests/release1915 -p check.py -v
+          python3 -m unittest discover -s tests/release1916 -p check.py -v
+          python3 -m unittest discover -s tests/release1917 -p check.py -v
+          python3 -m unittest discover -s tests/release1918 -p check.py -v
+          python3 -m unittest discover -s tests/release1919 -p check.py -v
+
+      - name: Restore the original signing key from Secrets
+        env:
+          UMEDJON_KEYSTORE_BASE64: ${{ secrets.UMEDJON_KEYSTORE_BASE64 }}
+          UMEDJON_STORE_PASS: ${{ secrets.UMEDJON_STORE_PASS }}
+          UMEDJON_KEY_PASS: ${{ secrets.UMEDJON_KEY_PASS }}
+          UMEDJON_KEY_ALIAS: ${{ secrets.UMEDJON_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          test -n "${UMEDJON_KEYSTORE_BASE64}" && test -n "${UMEDJON_STORE_PASS}" && test -n "${UMEDJON_KEY_PASS}" && test -n "${UMEDJON_KEY_ALIAS}"
+          printf '%s' "${UMEDJON_KEYSTORE_BASE64}" | base64 --decode > "$RUNNER_TEMP/umedjon-original.jks"
+          chmod 600 "$RUNNER_TEMP/umedjon-original.jks"
+
+      - name: Build and sign source APK
+        env:
+          UMEDJON_STORE_PASS: ${{ secrets.UMEDJON_STORE_PASS }}
+          UMEDJON_KEY_PASS: ${{ secrets.UMEDJON_KEY_PASS }}
+          UMEDJON_KEY_ALIAS: ${{ secrets.UMEDJON_KEY_ALIAS }}
+          UMEDJON_KEYSTORE_PATH: ${{ runner.temp }}/umedjon-original.jks
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/project/UMEDJON-Source"
+          python3 scripts/build.py
+          test -s output/File-Manager-UMEDJON-19.19.apk
+
+      - name: Verify package, version, signer and SHA-256
+        run: |
+          set -euo pipefail
+          APK="$RUNNER_TEMP/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.19.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+          python3 - <<'PY'
+          import pathlib,re,os
+          text=(pathlib.Path(os.environ['RUNNER_TEMP'])/'badging.txt').read_text()
+          match=re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'",text,re.M)
+          assert match, 'Unable to read APK package identity'
+          assert match.groups()==('com.umedjon.filemanager','2103120','19.19'),match.groups()
+          PY
+          java -jar "$RUNNER_TEMP/project/UMEDJON-Source/toolchain/sdk/android-15/lib/apksigner.jar" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/signer.txt"
+          grep -Fq "Signer #1 certificate SHA-256 digest: 6259589d30dcf7fb984b1f973ed50c7e2a32372a0eb05c13efaa2cbac554a899" "$RUNNER_TEMP/signer.txt"
+          sha256sum "$APK"
+
+      - name: Upload verified APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: File-Manager-UMEDJON-19.19-signed
+          path: ${{ runner.temp }}/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.19.apk
+          if-no-files-found: error
+
+      - name: Package complete public 19.19 sources without private keys
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/project/UMEDJON-Source"
+          python3 scripts/package-release195.py --public-only
+          SOURCE="$RUNNER_TEMP/deliverables/File-Manager-UMEDJON-19.19-Source.zip"
+          unzip -tq "$SOURCE"
+          if unzip -Z -1 "$SOURCE" | grep -E '^UMEDJON-Source/keys/'; then
+            echo 'Signing material detected in public ZIP' >&2
+            exit 1
+          fi
+
+      - name: Create an unpublished draft after verified local-build-equivalent checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: v19.19
+        run: |
+          set -euo pipefail
+          APK="$RUNNER_TEMP/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.19.apk"
+          SOURCE="$RUNNER_TEMP/deliverables/File-Manager-UMEDJON-19.19-Source.zip"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib
+          tag=os.environ['RELEASE_TAG'];repo=os.environ['GITHUB_REPOSITORY']
+          apk=pathlib.Path(os.environ['RUNNER_TEMP'])/'project/UMEDJON-Source/output/File-Manager-UMEDJON-19.19.apk'
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'update.json'
+          data={'versionName':'19.19','versionCode':2103120,
+                'apkUrl':f'https://github.com/{repo}/releases/download/{tag}/{apk.name}',
+                'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),
+                'notes':'Восстановление прерванной очистки, постоянные пофайловые отчёты, штатное групповое сжатие из разных папок, общие свойства, уточнение защиты источников и актуализация размеров. Кандидат для ручной приёмки на Android.',
+                'releaseUrl':f'https://github.com/{repo}/releases/tag/{tag}'}
+          out.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+          PY
+          RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"${RELEASE_TAG}\") | .id" | head -n 1)"
+          if [ -z "$RELEASE_ID" ]; then
+            gh release create "$RELEASE_TAG" "$APK" "$SOURCE" "$RUNNER_TEMP/update.json" \
+              --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+              --title 'Файловый менеджер UMEDJON — версия 19.19' \
+              --notes 'Восстановление прерванной очистки, постоянные пофайловые отчёты, штатное групповое сжатие из разных папок, общие свойства, уточнение защиты источников и актуализация размеров. Кандидат для ручной приёмки на Android.'
+            RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+              --jq ".[] | select(.tag_name == \"${RELEASE_TAG}\") | .id" | head -n 1)"
+          fi
+          test -n "$RELEASE_ID"
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.draft')" = true
+          ASSETS="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.assets[].name')"
+          printf '%s\n' "$ASSETS" | grep -Fxq 'File-Manager-UMEDJON-19.19.apk'
+          printf '%s\n' "$ASSETS" | grep -Fxq 'File-Manager-UMEDJON-19.19-Source.zip'
+          printf '%s\n' "$ASSETS" | grep -Fxq 'update.json'
+          gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" > "$RUNNER_TEMP/release-verified.json"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          release=json.loads((root/'release-verified.json').read_text())
+          assert release['draft'] and release['tag_name']=='v19.19'
+          paths=[root/'project/UMEDJON-Source/output/File-Manager-UMEDJON-19.19.apk',root/'deliverables/File-Manager-UMEDJON-19.19-Source.zip',root/'update.json']
+          for path in paths:
+              digest='sha256:'+hashlib.sha256(path.read_bytes()).hexdigest()
+              asset=next(a for a in release['assets'] if a['name']==path.name)
+              assert asset['digest']==digest,(path.name,asset['digest'],digest)
+              print(path.name,digest)
+          assert json.loads(paths[2].read_text())['sha256']==hashlib.sha256(paths[0].read_bytes()).hexdigest()
+          print(release['html_url'])
+          PY
+
+      - name: Upload exact public source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: File-Manager-UMEDJON-19.19-public-source
+          path: ${{ runner.temp }}/deliverables/File-Manager-UMEDJON-19.19-Source.zip
+          if-no-files-found: error
+
+      - name: Upload exact release files and metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: File-Manager-UMEDJON-19.19-final
+          path: |
+            ${{ runner.temp }}/project/UMEDJON-Source/output/File-Manager-UMEDJON-19.19.apk
+            ${{ runner.temp }}/deliverables/File-Manager-UMEDJON-19.19-Source.zip
+            ${{ runner.temp }}/update.json
+          if-no-files-found: error
