@@ -1,0 +1,54 @@
+name: Android 7-Zip strict records and resource limits (19.20 development only)
+on:
+  push:
+    branches: [work/19.20-archive-dependencies]
+    paths: ['.github/workflows/7zip-strict-19.20.yml', 'research/19.20/7zip-strict.patch']
+permissions:
+  contents: read
+jobs:
+  cross:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            triple: aarch64-linux-android
+          - abi: armeabi-v7a
+            triple: armv7a-linux-androideabi
+          - abi: x86
+            triple: i686-linux-android
+          - abi: x86_64
+            triple: x86_64-linux-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Prepare pinned Android NDK
+        run: |
+          set -eu
+          sdkmanager 'ndk;28.1.13356709' >/dev/null
+      - name: Compile official 7-Zip CLI without running on Android
+        run: |
+          set -eu
+          mkdir src output
+          curl --fail --location --retry 3 -o source.tar.xz https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.tar.xz
+          echo 'a4e374c8f864f51df48c2cfd0e1413ec3b2ea030deae852d6a655402ebb61ac4  source.tar.xz' | sha256sum -c -
+          tar -xJf source.tar.xz -C src
+          echo 'c89af18780304bdb9ea62a3970fcab2bcd7d60e23c1e89786055edd457bf52ce  research/19.20/7zip-strict.patch' | sha256sum -c -
+          sed -i 's/\r$//' src/CPP/7zip/UI/Console/{List,MainAr}.cpp
+          patch --batch --fuzz=0 -d src -p1 < research/19.20/7zip-strict.patch
+          NDK="$ANDROID_HOME/ndk/28.1.13356709/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          triple='${{ matrix.triple }}'
+          make -C src/CPP/7zip/Bundles/Alone2 -f makefile.gcc -j2 CC="$NDK/${triple}21-clang" CXX="$NDK/${triple}21-clang++" USE_CLANG=1 CFLAGS_WARN_WALL="-Wall -Wextra" CFLAGS_BASE2="-DZ7_AFFINITY_DISABLE -fPIE" CXXFLAGS_BASE2="-DZ7_AFFINITY_DISABLE -fPIE" LDFLAGS_STATIC_3="-static-libstdc++ -pie -Wl,-z,max-page-size=16384" LIB2="-ldl" > build.log 2>&1 || { tail -120 build.log; exit 1; }
+          cp src/CPP/7zip/Bundles/Alone2/_o/7zz output/
+          cp src/DOC/License.txt src/DOC/unRarLicense.txt src/DOC/copying.txt output/
+          "$NDK/llvm-readelf" -h -l -d output/7zz > output/ELF.txt
+          sha256sum output/7zz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 7zip-strict-android-${{ matrix.abi }}
+          path: output/
+          retention-days: 7

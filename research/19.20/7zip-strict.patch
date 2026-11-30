@@ -1,0 +1,121 @@
+--- a/CPP/7zip/UI/Console/List.cpp
++++ b/CPP/7zip/UI/Console/List.cpp
+@@ -1,6 +1,8 @@
+ // List.cpp
+ 
+ #include "StdAfx.h"
++#include <stdlib.h>
++#include <string.h>
+ 
+ #include "../../../Common/IntToString.h"
+ #include "../../../Common/MyCom.h"
+@@ -545,8 +547,58 @@
+     || propId == kpidCopyLink);
+ }
+ 
++// UMEDJON: strict ASCII record protocol, separate from ordinary CLI listings.
++// Untrusted archive strings are encoded, never interpreted as record delimiters.
++static bool UmedjonMachineList() {
++  const char *v = getenv("UMEDJON_MACHINE_LIST");
++  return v && strcmp(v, "1") == 0;
++}
++static HRESULT UmedjonFlag(IInArchive *archive, UInt32 index, PROPID id, bool &unsafe) {
++  CPropVariant p;
++  RINOK(archive->GetProperty(index, id, &p))
++  if (p.vt == VT_EMPTY) return S_OK;
++  if (p.vt == VT_BOOL) unsafe |= p.boolVal != VARIANT_FALSE;
++  else if (p.vt == VT_BSTR) unsafe |= p.bstrVal && p.bstrVal[0] != 0;
++  else unsafe = true;
++  return S_OK;
++}
+ HRESULT CFieldPrinter::PrintItemInfo(UInt32 index, const CListStat &st)
+ {
++  if (TechMode && UmedjonMachineList()) {
++    bool unsafe = false;
++    IInArchive *archive = Arc->Archive;
++    RINOK(UmedjonFlag(archive, index, kpidSymLink, unsafe))
++    RINOK(UmedjonFlag(archive, index, kpidHardLink, unsafe))
++    RINOK(UmedjonFlag(archive, index, kpidCopyLink, unsafe))
++    RINOK(UmedjonFlag(archive, index, kpidIsAltStream, unsafe))
++    RINOK(UmedjonFlag(archive, index, kpidIsAnti, unsafe))
++    CPropVariant attrib, mode;
++    RINOK(archive->GetProperty(index, kpidAttrib, &attrib))
++    RINOK(archive->GetProperty(index, kpidPosixAttrib, &mode))
++    UInt32 posix = 0;
++    if (attrib.vt == VT_UI4) {
++      unsafe |= (attrib.ulVal & 0x400) != 0;
++      if (attrib.ulVal & 0x8000) posix = attrib.ulVal >> 16;
++    } else if (attrib.vt != VT_EMPTY) unsafe = true;
++    if (mode.vt == VT_UI4) posix = mode.ulVal;
++    else if (mode.vt != VT_EMPTY) unsafe = true;
++    if ((posix & 0170000) != 0 && (posix & 0170000) != (IsDir ? 0040000 : 0100000)) unsafe = true;
++    if ((!st.Size.Def && !IsDir) || FilePath.IsEmpty()) unsafe = true;
++    CPropVariant encrypted;
++    RINOK(archive->GetProperty(index, kpidEncrypted, &encrypted))
++    AString utf;
++    ConvertUnicodeToUTF8(FilePath, utf);
++    static const char hex[] = "0123456789abcdef";
++    g_StdOut << "UMEDJON1\t" << (IsDir ? 'D' : 'F') << '\t' << (unsafe ? 'X' : 'O') << '\t'
++      << ((encrypted.vt == VT_BOOL && encrypted.boolVal != VARIANT_FALSE) ? 'E' : 'U') << '\t'
++      << (UInt64)(IsDir ? 0 : st.Size.Val) << '\t';
++    for (unsigned j = 0; j < utf.Len(); j++) {
++      const unsigned char b = (unsigned char)utf[j];
++      g_StdOut << hex[b >> 4] << hex[b & 15];
++    }
++    g_StdOut << endl;
++    return S_OK;
++  }
+   char temp[128];
+   size_t tempPos = 0;
+ 
+@@ -1089,6 +1141,8 @@
+     UInt64 &numErrors,
+     UInt64 &numWarnings)
+ {
++  const bool umedjonList = techMode && !enableHeaders && UmedjonMachineList();
++  if (umedjonList) g_StdOut << "UMEDJON-LIST-1" << endl;
+   bool allFilesAreAllowed = wildcardCensor.AreAllAllowed();
+ 
+   numErrors = 0;
+@@ -1410,6 +1464,7 @@
+     PrintPropNameAndNumber(g_StdOut, "Total archives size", totalArcSizes);
+   }
+ 
++  if (umedjonList && numArcs == 1 && numErrors == 0 && numWarnings == 0) g_StdOut << "UMEDJON-END-1" << endl;
+   if (numErrors == 1 && lastError != 0)
+     return lastError;
+   
+--- a/CPP/7zip/UI/Console/MainAr.cpp
++++ b/CPP/7zip/UI/Console/MainAr.cpp
+@@ -1,6 +1,11 @@
+ // MainAr.cpp
+ 
+ #include "StdAfx.h"
++#ifndef _WIN32
++#include <sys/resource.h>
++#include <stdlib.h>
++#include <string.h>
++#endif
+ 
+ #ifdef _WIN32
+ #include "../../../../C/DllSecur.h"
+@@ -109,6 +114,19 @@
+ {
+   g_ErrStream = &g_StdErr;
+   g_StdStream = &g_StdOut;
++#ifndef _WIN32
++  const char *limited = getenv("UMEDJON_LIMITS");
++  if (limited && strcmp(limited, "1") == 0) {
++    struct rlimit limit;
++    const rlim_t cap = (rlim_t)768 * 1024 * 1024;
++    if (getrlimit(RLIMIT_AS, &limit) != 0) return NExitCode::kFatalError;
++    if (limit.rlim_max == RLIM_INFINITY || limit.rlim_max > cap) limit.rlim_max = cap;
++    if (limit.rlim_cur == RLIM_INFINITY || limit.rlim_cur > limit.rlim_max) limit.rlim_cur = limit.rlim_max;
++    if (setrlimit(RLIMIT_AS, &limit) != 0) return NExitCode::kFatalError;
++    limit.rlim_cur = limit.rlim_max = 0;
++    if (setrlimit(RLIMIT_CORE, &limit) != 0) return NExitCode::kFatalError;
++  }
++#endif
+ 
+   // #if (defined(_MSC_VER) && defined(_M_IX86))
+   if (!CheckIsa())
