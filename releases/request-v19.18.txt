@@ -1,0 +1,1 @@
+Build 19.18 (2103119) as unpublished draft only. Durable SAF copy ledger and operation lifecycle; physical acceptance pending. Never publish automatically.
