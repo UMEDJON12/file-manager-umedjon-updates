@@ -200,7 +200,7 @@
 +15. Зафиксировать версию 19.19 (2103120), пакет com.umedjon.filemanager, обновление поверх 19.18, Android/скринридер и результаты всех сценариев. Не считать этот перечень уже выполненным испытанием.
 --- /dev/null
 +++ b/REPORT-19.19-RU.md
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,28 @@
 +# Итоговый инженерный отчёт — 19.19 (2103120)
 +
 +База: официальный публичный ZIP 19.18 и сохранённый рабочий архив 19.19 (SHA-256 4c7e0b50ded9b1e1562c380f0add2809ae67b82218601da0e93cf58012b9c011). Патч предыдущего этапа не заменён: его 25 изменённых файлов применены и дополнены в той же версии. Эмулятор не запускался.
@@ -226,6 +226,9 @@
 +**Объективные ограничения:** Android не предоставляет универсальное атомарное compare-and-delete для произвольного SAF; неизвестный результат сохраняется для проверки. Непрозрачный источник не считается независимым по одному имени. Для неразличимого назначения, неподтверждённого удаления или неполной записи отчёт не объявляет успех. Провайдеры, не дающие подтверждённого прямого доступа к файлам, не подключаются к штатному межпровайдерному архиватору искусственно; безопасное действие в пределах поддерживаемого менеджера сохраняется.
 +
 +**Не реализовано:** новых требований за пределами фиксированного объёма не добавлялось. В пределах статически установленных рабочих путей пяти задач программные изменения внесены; абсолютная функциональная приёмка всего Android-приложения без физического устройства не заявляется.
++
++## Повторная проверка выпуска
++Первая CI-проверка выявила устаревшие ожидаемые значения номера версии в восьми старых тестовых файлах. Исправлены только ожидания versionCode 2103120, versionName 19.19 и название артефакта 19.19; функциональные проверки сохранены. Полная цепочка после назначения окончательной версии повторно пройдена: 86/86. Локальный полный build.py был прерван лимитом команды во время преобразования DEX; официальную сборку выполняет GitHub Actions.
 --- /dev/null
 +++ b/TESTS-19.19.txt
 @@ -0,0 +1,275 @@
@@ -238,7 +241,7 @@
 +test_workflow_requires_secrets_and_draft (check.Release194Structure.test_workflow_requires_secrets_and_draft) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 6 tests in 0.003s
++Ran 6 tests in 0.004s
 +
 +OK
 +
@@ -263,7 +266,7 @@
 +test_version_increments_from_public_195 (check.Release196.test_version_increments_from_public_195) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 5 tests in 0.002s
++Ran 5 tests in 0.001s
 +
 +OK
 +
@@ -279,7 +282,7 @@
 +test_version (check.Favorites197.test_version) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 9 tests in 0.002s
++Ran 9 tests in 0.001s
 +
 +OK
 +
@@ -291,7 +294,7 @@
 +test_widget_art_opens_original_source_without_fullscreen_override (check.Widget198.test_widget_art_opens_original_source_without_fullscreen_override) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 5 tests in 0.001s
++Ran 5 tests in 0.000s
 +
 +OK
 +
@@ -326,7 +329,7 @@
 +test_version_and_original_signature_guard (check.FavoritesFiles1910.test_version_and_original_signature_guard) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 17 tests in 0.063s
++Ran 17 tests in 0.064s
 +
 +OK
 +
@@ -341,7 +344,7 @@
 +test_view_settings_and_sorting (check.Release1911.test_view_settings_and_sorting) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 8 tests in 0.005s
++Ran 8 tests in 0.007s
 +
 +OK
 +
@@ -355,7 +358,7 @@
 +test_selection_scan_both_edges (check.Release1912.test_selection_scan_both_edges) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 7 tests in 1.027s
++Ran 7 tests in 1.002s
 +
 +OK
 +
@@ -366,7 +369,7 @@
 +test_selection_hook_wiring (check.Release1913.test_selection_hook_wiring) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 4 tests in 1.223s
++Ran 4 tests in 0.837s
 +
 +OK
 +
@@ -376,7 +379,7 @@
 +test_real_file_recovery_policy (check.Release1914.test_real_file_recovery_policy) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 3 tests in 1.544s
++Ran 3 tests in 1.120s
 +
 +OK
 +PASS verified byte copy
@@ -415,7 +418,7 @@
 +test_recovery_and_file_safety (check.Release1915.test_recovery_and_file_safety) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 2 tests in 1.195s
++Ran 2 tests in 1.319s
 +
 +OK
 +PASS exact independent file copy
@@ -436,7 +439,7 @@
 +test_journal_order (check.Release1916.test_journal_order) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 2 tests in 1.141s
++Ran 2 tests in 1.172s
 +
 +OK
 +PASS distinct files
@@ -474,7 +477,7 @@
 +test_runtime_wiring (check.Release1917.test_runtime_wiring) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 2 tests in 3.052s
++Ran 2 tests in 1.261s
 +
 +OK
 +41 actual assertions passed
@@ -484,7 +487,7 @@
 +test_durable_wiring_and_non_truncating_open (check.Release1918.test_durable_wiring_and_non_truncating_open) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 2 tests in 2.062s
++Ran 2 tests in 0.985s
 +
 +OK
 +57 actual host assertions passed
@@ -496,7 +499,7 @@
 +test_final_worker_wiring (check.Release1919.test_final_worker_wiring) ... ok
 +
 +----------------------------------------------------------------------
-+Ran 4 tests in 3.428s
++Ran 4 tests in 5.009s
 +
 +OK
 +59 functional host assertions passed
@@ -2106,6 +2109,30 @@
 + public TrackedFileOutputStream(FileDescriptor fd){super(fd);path=null;}
 + @Override public void close()throws IOException{try{super.close();}finally{if(notified.compareAndSet(false,true))NativeFavoriteTransfer.fileChangedPath(path);}}
 +}
+--- a/tests/release1910/check.py
++++ b/tests/release1910/check.py
+@@ -14,8 +14,8 @@
+ class FavoritesFiles1910(unittest.TestCase):
+  def test_version_and_original_signature_guard(self):
+   conf=(ROOT/'apk/apktool.yml').read_text()
+-  self.assertIn("versionCode: '2103119'",conf)
+-  self.assertIn('versionName: 19.18',conf)
++  self.assertIn("versionCode: '2103120'",conf)
++  self.assertIn('versionName: 19.19',conf)
+   self.assertIn('6259589d30dcf7fb984b1f973ed50c7e2a32372a0eb05c13efaa2cbac554a899',(ROOT/'scripts/build.py').read_text())
+  def test_selection_never_calls_play_on_long_press(self):
+   self.assertIn('v.setOnItemLongClickListener',F)
+--- a/tests/release1911/check.py
++++ b/tests/release1911/check.py
+@@ -5,7 +5,7 @@
+ def text(file):return file.read_text()
+ class Release1911(unittest.TestCase):
+  def test_version_and_workflow(self):
+-  self.assertIn("versionCode: '2103119'",text(APK/'apktool.yml'))
++  self.assertIn("versionCode: '2103120'",text(APK/'apktool.yml'))
+   w=text(ROOT/'.github/workflows/build-release.yml')
+   self.assertIn('patches/v19.10.patch',w);self.assertIn('patches/v19.11.patch',w)
+   self.assertNotIn('reactivecircus/android-emulator-runner',w);self.assertIn('--draft',w)
 --- a/tests/release1912/check.py
 +++ b/tests/release1912/check.py
 @@ -16,6 +16,6 @@
@@ -2115,7 +2142,8 @@
 -  f=s(J/'FolderSizes.java');h=s(J/'Hooks.java');self.assertIn('waiting.add(task)',f);self.assertIn('drain();',f);self.assertIn('invalidatePaths',f);self.assertIn('path.startsWith(folder+File.separator)',f);self.assertNotIn('FolderSizes.invalidate()',h[h.index('public static void foreground'):h.index('public static void saveActivity')])
 +  f=s(J/'FolderSizes.java');h=s(J/'Hooks.java');self.assertIn('waiting.add(task)',f);self.assertIn('drain();',f);self.assertIn('invalidatePaths',f);self.assertIn('FolderSizeInvalidation.touches(folder,paths)',f);self.assertIn('child.startsWith(parent.endsWith(File.separator)?parent:parent+File.separator)',s(J/'FolderSizeInvalidation.java'));self.assertNotIn('FolderSizes.invalidate()',h[h.index('public static void foreground'):h.index('public static void saveActivity')])
   def test_no_emulator_and_matching_artifacts(self):
-   w=s(R/'.github/workflows/build-release.yml');self.assertNotIn('android-emulator-runner',w);self.assertIn("asset['digest']==digest",w);self.assertIn('19.18-public-source',w);self.assertIn('--draft',w)
+-  w=s(R/'.github/workflows/build-release.yml');self.assertNotIn('android-emulator-runner',w);self.assertIn("asset['digest']==digest",w);self.assertIn('19.18-public-source',w);self.assertIn('--draft',w)
++  w=s(R/'.github/workflows/build-release.yml');self.assertNotIn('android-emulator-runner',w);self.assertIn("asset['digest']==digest",w);self.assertIn('19.19-public-source',w);self.assertIn('--draft',w)
 --- /dev/null
 +++ b/tests/release1919/FinalOperationsCheck.java
 @@ -0,0 +1,20 @@
@@ -2218,3 +2246,68 @@
 +  self.assertIn('TrackedFileOutputStream;', (R/'apk/smali/com/alphainventor/filemanager/file/x.smali').read_text())
 +  self.assertIn('GroupProperties.show',(J/'FavoritesFileActions.java').read_text())
 +if __name__=='__main__':unittest.main()
+--- a/tests/release195/check.py
++++ b/tests/release195/check.py
+@@ -10,8 +10,8 @@
+ class Release195(unittest.TestCase):
+     def test_version(self):
+         conf=(ROOT/'apk/apktool.yml').read_text()
+-        self.assertIn("versionCode: '2103119'",conf)
+-        self.assertIn('versionName: 19.18',conf)
++        self.assertIn("versionCode: '2103120'",conf)
++        self.assertIn('versionName: 19.19',conf)
+     def test_pdf_editor_integrated_save(self):
+         content=read('PdfEditorActivity.java')
+         self.assertNotIn('ACTION_CREATE_DOCUMENT',content)
+--- a/tests/release196/check.py
++++ b/tests/release196/check.py
+@@ -9,8 +9,8 @@
+ class Release196(unittest.TestCase):
+     def test_version_increments_from_public_195(self):
+         config = (ROOT / 'apk/apktool.yml').read_text()
+-        self.assertIn("versionCode: '2103119'", config)
+-        self.assertIn('versionName: 19.18', config)
++        self.assertIn("versionCode: '2103120'", config)
++        self.assertIn('versionName: 19.19', config)
+ 
+     def test_dialog_dismisses_only_after_successful_launch(self):
+         source = (SRC / 'PhotoPdfProgressDialog.java').read_text()
+--- a/tests/release197/check.py
++++ b/tests/release197/check.py
+@@ -11,8 +11,8 @@
+ class Favorites197(unittest.TestCase):
+     def test_version(self):
+         data=(ROOT/"apk/apktool.yml").read_text()
+-        self.assertIn("versionCode: '2103119'",data)
+-        self.assertIn("versionName: 19.18",data)
++        self.assertIn("versionCode: '2103120'",data)
++        self.assertIn("versionName: 19.19",data)
+ 
+     def test_real_identity_not_title(self):
+         self.assertIn('sameSource(currentSource,track[0])',SOURCE)
+--- a/tests/release198/check.py
++++ b/tests/release198/check.py
+@@ -11,8 +11,8 @@
+ class Widget198(unittest.TestCase):
+  def test_version_and_signer_gate(self):
+   version=(ROOT/'apk/apktool.yml').read_text()
+-  self.assertIn("versionCode: '2103119'",version)
+-  self.assertIn('versionName: 19.18',version)
++  self.assertIn("versionCode: '2103120'",version)
++  self.assertIn('versionName: 19.19',version)
+   self.assertIn('6259589d30dcf7fb984b1f973ed50c7e2a32372a0eb05c13efaa2cbac554a899',SCRIPT)
+ 
+  def test_widget_art_opens_original_source_without_fullscreen_override(self):
+--- a/tests/release199/check.py
++++ b/tests/release199/check.py
+@@ -43,8 +43,8 @@
+   workflow=read('.github/workflows/build-release.yml')
+   script=read('scripts/emulator-test-199.sh')
+   config=read('apk/apktool.yml')
+-  self.assertIn("versionCode: '2103119'",config)
+-  self.assertIn('versionName: 19.18',config)
++  self.assertIn("versionCode: '2103120'",config)
++  self.assertIn('versionName: 19.19',config)
+   self.assertIn('python3 -m unittest discover -s tests/release1910',workflow)
+   self.assertNotIn('reactivecircus/android-emulator-runner',workflow)
+   self.assertIn('runs-on: ubuntu-24.04',workflow)

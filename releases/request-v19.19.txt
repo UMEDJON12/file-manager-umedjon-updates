@@ -1,1 +1,1 @@
-Build 19.19 (2103120) as unpublished candidate only. Continued from preserved 19.19 checkpoint; final engineering checks passed, physical Android acceptance pending. Never publish automatically.
+Build 19.19 (2103120) as unpublished candidate only. Retry after aligning historical version assertions with final version; all 86 checks rerun. Never publish automatically.
