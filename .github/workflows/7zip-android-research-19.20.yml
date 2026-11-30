@@ -22,6 +22,7 @@ jobs:
           - abi: x86_64
             triple: x86_64-linux-android
     steps:
+      - uses: android-actions/setup-android@v3
       - name: Prepare pinned Android NDK
         run: |
           set -eu
