@@ -1,0 +1,29 @@
+name: Verify independent 7-Zip 26.06 (19.20 research only)
+on:
+  push:
+    branches: [work/19.20-archive-dependencies]
+    paths: ['.github/workflows/7zip-research-19.20.yml']
+permissions:
+  contents: read
+jobs:
+  obtain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch and validate official release
+        run: |
+          set -eu
+          mkdir output
+          cd output
+          curl --fail --location --retry 3 -o 7z2606-linux-x64.tar.xz https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz
+          curl --fail --location --retry 3 -o 7z2606-src.tar.xz https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.tar.xz
+          echo '2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e  7z2606-linux-x64.tar.xz' | sha256sum -c -
+          echo 'a4e374c8f864f51df48c2cfd0e1413ec3b2ea030deae852d6a655402ebb61ac4  7z2606-src.tar.xz' | sha256sum -c -
+          mkdir host
+          tar -xJf 7z2606-linux-x64.tar.xz -C host
+          host/7zz i
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 7zip-26.06-verified
+          path: output/
+          retention-days: 7
