@@ -1,0 +1,36 @@
+name: Fetch 19.20 archive dependencies (no release)
+on:
+  push:
+    branches: [work/19.20-archive-dependencies]
+    paths: ['.github/workflows/archive-deps-19.20.yml']
+permissions:
+  contents: read
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Download pinned dependencies with upstream checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dependencies
+          cd dependencies
+          base=https://repo.maven.apache.org/maven2
+          fetch() {
+            rel="$1"
+            name="${rel##*/}"
+            curl --fail --retry 2 --silent --show-error --location "$base/$rel" -o "$name"
+            curl --fail --retry 2 --silent --show-error --location "$base/$rel.sha1" -o "$name.sha1"
+            printf '%s  %s\n' "$(cut -d' ' -f1 "$name.sha1")" "$name" | sha1sum -c -
+          }
+          fetch net/lingala/zip4j/zip4j/2.11.6/zip4j-2.11.6.jar
+          fetch me/zhanghai/android/libarchive/library/1.1.6/library-1.1.6.aar
+          fetch me/zhanghai/android/libarchive/library/1.1.6/library-1.1.6.pom
+          sha256sum *.jar *.aar *.pom > SHA256SUMS
+          unzip -l library-1.1.6.aar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Archive-Dependencies-19.20
+          path: dependencies/
+          retention-days: 3
