@@ -1,4 +1,4 @@
-name: Obtain 19.20 native binding sources (no release)
+name: Build host libarchive JNI for 19.20 tests (no release)
 on:
   push:
     branches: [work/19.20-archive-dependencies]
@@ -6,25 +6,46 @@ on:
 permissions:
   contents: read
 jobs:
-  sources:
+  host:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
-      - name: Download exact upstream tagged binding source
+      - name: Get exact pinned libarchive and JNI source
         shell: bash
         run: |
           set -euo pipefail
-          mkdir sources
-          cd sources
-          base=https://raw.githubusercontent.com/zhanghai/libarchive-android/d3ee9c472173fcaf28e737f59dd34ef6cf3d1c88
-          curl --fail --retry 2 --silent --show-error --location "$base/library/src/main/jni/archive-jni.c" -o archive-jni.c
-          curl --fail --retry 2 --silent --show-error --location "$base/LICENSE" -o LICENSE
-          curl --fail --retry 2 --silent --show-error --location "$base/third_party/libarchive/LICENSE" -o LIBARCHIVE-LICENSE
-          curl --fail --retry 2 --silent --show-error --location "$base/library/CMakeLists.txt" -o CMakeLists.txt
-          printf '%s\n' d3ee9c472173fcaf28e737f59dd34ef6cf3d1c88 > UPSTREAM-COMMIT
-          sha256sum archive-jni.c LICENSE LIBARCHIVE-LICENSE CMakeLists.txt UPSTREAM-COMMIT > SHA256SUMS
+          mkdir native
+          cd native
+          curl -fLsS https://codeload.github.com/libarchive/libarchive/tar.gz/9525f90ca4bd14c7b335e2f8c84a4607b0af6bdf -o libarchive-source.tar.gz
+          tar xzf libarchive-source.tar.gz
+          mv libarchive-9525f90ca4bd14c7b335e2f8c84a4607b0af6bdf libarchive
+          base=https://raw.githubusercontent.com/zhanghai/libarchive-android/d3ee9c472173fcaf28e737f59dd34ef6cf3d1c88/library/src/main/jni
+          curl -fLsS "$base/libarchive.patch" -o libarchive.patch
+          curl -fLsS "$base/archive-jni.c" -o archive-jni.c
+          cd libarchive
+          patch -p1 < ../libarchive.patch
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_TEST=OFF -DENABLE_TAR=OFF -DENABLE_CPIO=OFF -DENABLE_CAT=OFF -DENABLE_UNZIP=OFF -DENABLE_INSTALL=OFF -DENABLE_MBEDTLS=OFF -DENABLE_OPENSSL=ON -DBUILD_SHARED_LIBS=ON
+          cmake --build build --parallel 2 --target archive
+          cd ..
+          mkdir -p include/android
+          cat > include/android/log.h <<'EOF'
+          #define ANDROID_LOG_VERBOSE 2
+          #define ANDROID_LOG_DEBUG 3
+          #define ANDROID_LOG_INFO 4
+          #define ANDROID_LOG_WARN 5
+          #define ANDROID_LOG_ERROR 6
+          static inline int __android_log_print(int priority,const char *tag,const char *fmt,...){return 0;}
+          EOF
+          JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
+          mkdir result
+          gcc -shared -fPIC -O2 -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -Iinclude -Ilibarchive/libarchive archive-jni.c -Llibarchive/build/libarchive -Wl,-rpath,'$ORIGIN' -larchive -o result/libarchive-jni.so
+          cp -L libarchive/build/libarchive/libarchive.so.* result/
+          cp libarchive-source.tar.gz libarchive.patch archive-jni.c result/
+          ldd -r result/libarchive-jni.so
+          cd result
+          sha256sum * > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Native-Binding-Source-19.20
-          path: sources/
+          name: Native-Host-19.20
+          path: native/result/
           retention-days: 3
