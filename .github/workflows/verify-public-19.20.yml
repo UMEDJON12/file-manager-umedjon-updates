@@ -1,0 +1,88 @@
+name: Verify public File Manager UMEDJON 19.20 APK on Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [qa/file-manager-19.20-published-apk]
+    paths: [.github/workflows/verify-public-19.20.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      APP_ID: com.umedjon.filemanager
+      PUBLIC_APK_SHA256: 2ffaa8331ce7b7bd86b320c8c74dd5e43c53a1878aa5ce7eca7d40ac0a14fe0c
+    steps:
+      - name: Download and verify the release APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/UMEDJON12/file-manager-umedjon-updates/releases/download
+          curl -fLsS --retry 3 "$base/v19.20/File-Manager-UMEDJON-19.20.apk" -o current.apk
+          printf '%s  current.apk\n' "$PUBLIC_APK_SHA256" | sha256sum -c -
+          curl -fLsS --retry 3 "$base/v19.10/File-Manager-UMEDJON-19.10.apk" -o previous.apk
+      - name: Boot Android 15 with KVM
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chgrp kvm /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          img='system-images;android-35;default;x86_64'
+          "$sdk/sdkmanager" --install emulator platform-tools 'build-tools;35.0.0' "$img"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          printf 'no\n' | "$sdk/avdmanager" create avd --force -n fm19 -k "$img"
+          "$ANDROID_HOME/emulator/emulator" -avd fm19 -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 240 adb wait-for-device
+          for i in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell getprop ro.build.version.release
+          adb shell input keyevent 82
+      - name: Verify fresh install, app launch, and in-place upgrade
+        shell: bash
+        run: |
+          set -euo pipefail
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          for apk in previous.apk current.apk; do
+            "$signer" verify --print-certs "$apk" | tee "$apk.cert"
+          done
+          diff <(grep 'certificate SHA-256 digest:' previous.apk.cert) <(grep 'certificate SHA-256 digest:' current.apk.cert)
+          run_and_check() {
+            adb logcat -b crash -b events -c
+            component="$(adb shell cmd package resolve-activity --brief "$APP_ID" | tr -d '\r' | tail -1)"
+            [[ "$component" == "$APP_ID/"* ]]
+            adb shell am start -W -n "$component" | tee launch.txt
+            grep -q 'Status: ok' launch.txt
+            sleep 10
+            adb shell pidof "$APP_ID"
+            adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -F "$APP_ID"
+            adb logcat -b events -d -s am_anr am_crash > app-events.log
+            if grep -F "$APP_ID" app-events.log; then exit 1; fi
+          }
+          adb install current.apk
+          adb shell dumpsys package "$APP_ID" > installed.txt
+          grep -F 'versionCode=2103121' installed.txt
+          grep -F 'versionName=19.20' installed.txt
+          run_and_check
+          adb uninstall "$APP_ID"
+          adb install previous.apk
+          adb shell dumpsys package "$APP_ID" | grep -F 'versionName=19.10'
+          adb install -r current.apk
+          adb shell dumpsys package "$APP_ID" | grep -F 'versionCode=2103121'
+          run_and_check
+      - name: Report scope and diagnostics
+        if: always()
+        shell: bash
+        run: |
+          echo 'Scope: public APK identity, cold launch, ANR/crash observation, 19.10 → 19.20 install. No assertion of preference retention, archive behavior or screen-reader accessibility.'
+          test ! -f emulator.log || tail -30 emulator.log
+          test ! -f app-events.log || cat app-events.log
