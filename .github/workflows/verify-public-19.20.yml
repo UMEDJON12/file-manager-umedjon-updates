@@ -37,6 +37,9 @@ jobs:
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           img='system-images;android-35;default;x86_64'
           "$sdk/sdkmanager" --install emulator platform-tools 'build-tools;35.0.0' "$img"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          command -v adb
           "$ANDROID_HOME/emulator/emulator" -accel-check
           printf 'no\n' | "$sdk/avdmanager" create avd --force -n fm19 -k "$img"
           "$ANDROID_HOME/emulator/emulator" -avd fm19 -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
